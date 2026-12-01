@@ -25,26 +25,196 @@ function normalizeUrlInput(rawValue) {
   }
 }
 
-function isHostInList(hostname, hostList) {
-  const clean = String(hostname || "").toLowerCase();
-  if (!clean) return false;
-  return hostList.some((h) => clean === h || clean.endsWith("." + h));
+function encodeTargetParam(targetUrl) {
+  return encodeURIComponent(targetUrl.toString());
 }
 
-function buildHostsForOrigin(urlObj) {
-  const host = (urlObj?.hostname || "").toLowerCase();
-  if (!host) return [];
-  const set = new Set([host]);
-  if (host.startsWith("www.")) {
-    set.add(host.slice(4));
-  } else {
-    set.add("www." + host);
+function decodeTargetFromRequest(url) {
+  const rawParam = url.searchParams.get("target") || url.searchParams.get("u") || "";
+  if (!rawParam) return null;
+  try {
+    return normalizeUrlInput(decodeURIComponent(rawParam)) || normalizeUrlInput(rawParam);
+  } catch {
+    return normalizeUrlInput(rawParam);
   }
-  const parts = host.split(".");
-  if (parts.length >= 2) {
-    set.add(parts.slice(-2).join("."));
+}
+
+function inferMimeType(pathname, upstreamCt) {
+  const cleanCt = (upstreamCt || "").split(";")[0].trim().toLowerCase();
+  const extMatch = (pathname || "").toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = extMatch ? extMatch[1] : "";
+
+  if (ext === "js" || ext === "mjs") {
+    if (!cleanCt || cleanCt === "text/plain" || cleanCt === "application/octet-stream") {
+      return "application/javascript; charset=utf-8";
+    }
   }
-  return [...set];
+  if (ext === "css" && (!cleanCt || cleanCt === "text/plain")) {
+    return "text/css; charset=utf-8";
+  }
+  if (ext === "wasm" && (!cleanCt || cleanCt === "application/octet-stream")) {
+    return "application/wasm";
+  }
+  if (ext === "json" && (!cleanCt || cleanCt === "text/plain")) {
+    return "application/json; charset=utf-8";
+  }
+  if (ext === "svg" && (!cleanCt || cleanCt === "text/plain")) {
+    return "image/svg+xml";
+  }
+  if (ext === "woff2") return "font/woff2";
+  if (ext === "woff") return "font/woff";
+
+  return upstreamCt || "application/octet-stream";
+}
+
+function toProxiedUrl(rawUrl, currentTargetUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  const trimmed = rawUrl.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("javascript:") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("mailto:") ||
+    trimmed.startsWith(`${PROXY_PREFIX}?`)
+  ) {
+    return rawUrl;
+  }
+  try {
+    const resolved = new URL(trimmed, currentTargetUrl);
+    if (!/^https?:$/i.test(resolved.protocol)) return rawUrl;
+    return `${PROXY_PREFIX}?target=${encodeTargetParam(resolved)}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
+function rewriteSrcset(srcsetVal, currentTargetUrl) {
+  if (!srcsetVal || typeof srcsetVal !== "string") return srcsetVal;
+  return srcsetVal
+    .split(",")
+    .map((part) => {
+      const tokens = part.trim().split(/\s+/);
+      if (!tokens[0]) return part;
+      tokens[0] = toProxiedUrl(tokens[0], currentTargetUrl);
+      return tokens.join(" ");
+    })
+    .join(", ");
+}
+
+function rewriteCssUrls(cssText, currentTargetUrl) {
+  if (!cssText || typeof cssText !== "string") return cssText;
+  return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, q, innerUrl) => {
+    const mapped = toProxiedUrl(innerUrl, currentTargetUrl);
+    return `url(${q}${mapped}${q})`;
+  });
+}
+
+function rewriteHtml(html, currentTargetUrl) {
+  let out = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
+
+  out = out.replace(
+    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
+    (match, prefix, quote, val, endQuote) => {
+      const mapped = toProxiedUrl(val, currentTargetUrl);
+      return `${prefix}${quote}${mapped}${endQuote}`;
+    }
+  );
+
+  out = out.replace(/(\ssrcset=)(["'])([^"']*)(\2)/gi, (match, prefix, quote, val, endQuote) => {
+    const mapped = rewriteSrcset(val, currentTargetUrl);
+    return `${prefix}${quote}${mapped}${endQuote}`;
+  });
+
+  out = out.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (fullMatch, cssBody) => {
+    const openTag = fullMatch.slice(0, fullMatch.indexOf(">") + 1);
+    return `${openTag}${rewriteCssUrls(cssBody, currentTargetUrl)}</style>`;
+  });
+
+  const shim = [
+    "<script>",
+    "(function(){",
+    "  const CURRENT = " + JSON.stringify(currentTargetUrl.toString()) + ";",
+    "  const PREFIX = " + JSON.stringify(PROXY_PREFIX + "?target=") + ";",
+    "  function mapToProxy(u){",
+    "    if(!u || typeof u !== 'string') return u;",
+    "    const t = u.trim();",
+    "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:') || t.startsWith('mailto:')) return u;",
+    "    if(t.startsWith(PREFIX)) return t;",
+    "    try{",
+    "      const p = new URL(t, CURRENT);",
+    "      if(p.origin === window.location.origin && p.pathname.startsWith('/go')) return u;",
+    "      if(!/^https?:$/i.test(p.protocol)) return u;",
+    "      return PREFIX + encodeURIComponent(p.toString());",
+    "    }catch(e){ return u; }",
+    "  }",
+    "  function wrapSrc(proto){",
+    "    if(!proto) return;",
+    "    const desc = Object.getOwnPropertyDescriptor(proto, 'src');",
+    "    if(desc && desc.set){",
+    "      Object.defineProperty(proto, 'src', {",
+    "        configurable: true,",
+    "        enumerable: desc.enumerable,",
+    "        get: desc.get,",
+    "        set: function(val){ return desc.set.call(this, mapToProxy(val)); }",
+    "      });",
+    "    }",
+    "  }",
+    "  if(window.HTMLMediaElement) wrapSrc(window.HTMLMediaElement.prototype);",
+    "  if(window.HTMLSourceElement) wrapSrc(window.HTMLSourceElement.prototype);",
+    "  if(window.HTMLScriptElement) wrapSrc(window.HTMLScriptElement.prototype);",
+    "  const origSetAttr = Element.prototype.setAttribute;",
+    "  Element.prototype.setAttribute = function(name, val){",
+    "    const low = String(name || '').toLowerCase();",
+    "    if(low === 'src' || low === 'href' || low === 'poster' || low === 'action' || low === 'data-src'){",
+    "      return origSetAttr.call(this, name, mapToProxy(val));",
+    "    }",
+    "    return origSetAttr.apply(this, arguments);",
+    "  };",
+    "  if(typeof window.fetch === 'function'){",
+    "    const origFetch = window.fetch.bind(window);",
+    "    window.fetch = function(input, init){",
+    "      try{",
+    "        if(typeof input === 'string'){",
+    "          return origFetch(mapToProxy(input), init);",
+    "        }",
+    "        if(input && typeof input.url === 'string'){",
+    "          const mappedUrl = mapToProxy(input.url);",
+    "          if(mappedUrl !== input.url){",
+    "            return origFetch(new Request(mappedUrl, input), init);",
+    "          }",
+    "        }",
+    "      }catch(e){}",
+    "      return origFetch(input, init);",
+    "    };",
+    "  }",
+    "  if(window.XMLHttpRequest && window.XMLHttpRequest.prototype){",
+    "    const origOpen = window.XMLHttpRequest.prototype.open;",
+    "    window.XMLHttpRequest.prototype.open = function(method, url){",
+    "      const args = Array.prototype.slice.call(arguments);",
+    "      if(typeof args[1] === 'string') args[1] = mapToProxy(args[1]);",
+    "      return origOpen.apply(this, args);",
+    "    };",
+    "  }",
+    "  document.addEventListener('click', function(e){",
+    "    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;",
+    "    if(!a) return;",
+    "    const raw = a.getAttribute('href');",
+    "    const mapped = mapToProxy(raw);",
+    "    if(mapped && mapped !== raw && mapped.startsWith(PREFIX)){",
+    "      e.preventDefault();",
+    "      window.location.href = mapped;",
+    "    }",
+    "  }, true);",
+    "})();",
+    "</" + "script>"
+  ].join("");
+
+  if (/<head[^>]*>/i.test(out)) {
+    return out.replace(/<head[^>]*>/i, (m) => m + shim);
+  }
+  return shim + out;
 }
 
 async function firestoreListDocs(collectionName) {
@@ -129,122 +299,6 @@ function getFilterBlockReason(urlObj, rawText, filterRules) {
   return null;
 }
 
-function encodeTargetParam(targetUrl) {
-  return encodeURIComponent(targetUrl.toString());
-}
-
-function decodeTargetFromRequest(url) {
-  const rawParam = url.searchParams.get("target") || url.searchParams.get("u") || "";
-  if (!rawParam) return null;
-  try {
-    return normalizeUrlInput(decodeURIComponent(rawParam)) || normalizeUrlInput(rawParam);
-  } catch {
-    return normalizeUrlInput(rawParam);
-  }
-}
-
-function toProxiedHref(rawUrl, currentTargetUrl, allowedHosts) {
-  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
-  const trimmed = rawUrl.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("#") ||
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("mailto:") ||
-    trimmed.startsWith(`${PROXY_PREFIX}?`)
-  ) {
-    return rawUrl;
-  }
-  try {
-    const resolved = new URL(trimmed, currentTargetUrl);
-    if (!/^https?:$/i.test(resolved.protocol)) return rawUrl;
-    if (!isHostInList(resolved.hostname, allowedHosts)) return rawUrl;
-    return `${PROXY_PREFIX}?target=${encodeTargetParam(resolved)}`;
-  } catch {
-    return rawUrl;
-  }
-}
-
-function rewriteHtml(html, currentTargetUrl, allowedHosts) {
-  let out = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
-  out = out.replace(
-    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
-    (match, prefix, quote, val, endQuote) => {
-      const mapped = toProxiedHref(val, currentTargetUrl, allowedHosts);
-      return `${prefix}${quote}${mapped}${endQuote}`;
-    }
-  );
-
-  const shim = [
-    "<script>",
-    "(function(){",
-    "  const ALLOWED = " + JSON.stringify(allowedHosts) + ";",
-    "  const CURRENT = " + JSON.stringify(currentTargetUrl.toString()) + ";",
-    "  const PREFIX = " + JSON.stringify(PROXY_PREFIX + "?target=") + ";",
-    "  function isAllowedHost(h){",
-    "    const c = String(h || '').toLowerCase();",
-    "    return ALLOWED.some(function(d){ return c === d || c.endsWith('.' + d); });",
-    "  }",
-    "  function mapToProxy(u){",
-    "    if(!u || typeof u !== 'string') return u;",
-    "    const t = u.trim();",
-    "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:')) return u;",
-    "    if(t.startsWith(PREFIX)) return t;",
-    "    try{",
-    "      const p = new URL(t, CURRENT);",
-    "      if(p.origin === window.location.origin) return u;",
-    "      if(!/^https?:$/i.test(p.protocol)) return u;",
-    "      if(isAllowedHost(p.hostname)){",
-    "        return PREFIX + encodeURIComponent(p.toString());",
-    "      }",
-    "      return u;",
-    "    }catch(e){ return u; }",
-    "  }",
-    "  function wrapMediaSrc(proto){",
-    "    if(!proto) return;",
-    "    const desc = Object.getOwnPropertyDescriptor(proto, 'src');",
-    "    if(desc && desc.set){",
-    "      Object.defineProperty(proto, 'src', {",
-    "        configurable: true,",
-    "        enumerable: desc.enumerable,",
-    "        get: desc.get,",
-    "        set: function(val){ return desc.set.call(this, mapToProxy(val)); }",
-    "      });",
-    "    }",
-    "  }",
-    "  if(window.HTMLMediaElement) wrapMediaSrc(window.HTMLMediaElement.prototype);",
-    "  if(window.HTMLSourceElement) wrapMediaSrc(window.HTMLSourceElement.prototype);",
-    "  const origSetAttr = Element.prototype.setAttribute;",
-    "  Element.prototype.setAttribute = function(name, val){",
-    "    const low = String(name).toLowerCase();",
-    "    if(low === 'src' || low === 'href' || low === 'poster'){",
-    "      const m = mapToProxy(val);",
-    "      return origSetAttr.call(this, name, m);",
-    "    }",
-    "    return origSetAttr.apply(this, arguments);",
-    "  };",
-    "  document.addEventListener('click', function(e){",
-    "    const a = e.target.closest('a[href]');",
-    "    if(!a) return;",
-    "    const raw = a.getAttribute('href');",
-    "    const mapped = mapToProxy(raw);",
-    "    if(mapped && mapped !== raw && mapped.startsWith(PREFIX)){",
-    "      e.preventDefault();",
-    "      window.location.href = mapped;",
-    "    }",
-    "  }, true);",
-    "})();",
-    "</" + "script>"
-  ].join("");
-
-  if (/<head[^>]*>/i.test(out)) {
-    return out.replace(/<head[^>]*>/i, (m) => m + shim);
-  }
-  return shim + out;
-}
-
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -278,30 +332,28 @@ export default {
         });
       }
 
-      const allowedHosts = buildHostsForOrigin(targetUrl);
-      return handleProxyFetch(request, targetUrl, allowedHosts);
+      return handleProxyFetch(request, targetUrl);
     }
 
     return new Response("Not found", { status: 404 });
   }
 };
 
-async function handleProxyFetch(request, targetUrl, allowedHosts) {
-  const reqHeaders = new Headers(request.headers);
+async function handleProxyFetch(request, targetUrl) {
+  const reqHeaders = new Headers();
+  const passHeaders = ["accept", "accept-language", "range", "if-none-match", "if-modified-since"];
+  for (const h of passHeaders) {
+    const val = request.headers.get(h);
+    if (val) reqHeaders.set(h, val);
+  }
+
   reqHeaders.set("Host", targetUrl.host);
   reqHeaders.set("Referer", targetUrl.origin + "/");
-  reqHeaders.delete("origin");
-  reqHeaders.delete("cf-connecting-ip");
-  reqHeaders.delete("cf-ray");
-  reqHeaders.delete("x-forwarded-proto");
-  reqHeaders.delete("x-real-ip");
-  reqHeaders.delete("accept-encoding");
-  if (!reqHeaders.has("User-Agent")) {
-    reqHeaders.set(
-      "User-Agent",
+  reqHeaders.set(
+    "User-Agent",
+    request.headers.get("User-Agent") ||
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    );
-  }
+  );
 
   let upstreamRes;
   try {
@@ -331,20 +383,47 @@ async function handleProxyFetch(request, targetUrl, allowedHosts) {
     }
   }
 
-  const resHeaders = new Headers(upstreamRes.headers);
-  resHeaders.delete("Content-Security-Policy");
-  resHeaders.delete("Content-Security-Policy-Report-Only");
-  resHeaders.delete("X-Frame-Options");
-  resHeaders.delete("Frame-Options");
-  resHeaders.delete("Cross-Origin-Resource-Policy");
+  const resHeaders = new Headers();
+  const keepHeaders = [
+    "content-type",
+    "content-length",
+    "content-range",
+    "accept-ranges",
+    "cache-control",
+    "etag",
+    "last-modified"
+  ];
+  for (const h of keepHeaders) {
+    const val = upstreamRes.headers.get(h);
+    if (val) resHeaders.set(h, val);
+  }
+
+  resHeaders.delete("content-security-policy");
+  resHeaders.delete("content-security-policy-report-only");
+  resHeaders.delete("x-frame-options");
+  resHeaders.delete("frame-options");
+  resHeaders.delete("cross-origin-resource-policy");
   resHeaders.set("Access-Control-Allow-Origin", "*");
 
-  const contentType = upstreamRes.headers.get("Content-Type") || "";
-  if (contentType.includes("text/html")) {
+  const finalCt = inferMimeType(targetUrl.pathname, upstreamRes.headers.get("Content-Type") || "");
+  resHeaders.set("Content-Type", finalCt);
+
+  if (finalCt.toLowerCase().includes("text/html")) {
     const rawHtml = await upstreamRes.text();
-    const rewritten = rewriteHtml(rawHtml, targetUrl, allowedHosts);
+    const rewritten = rewriteHtml(rawHtml, targetUrl);
     resHeaders.delete("Content-Length");
     return new Response(rewritten, {
+      status: upstreamRes.status,
+      statusText: upstreamRes.statusText,
+      headers: resHeaders
+    });
+  }
+
+  if (finalCt.toLowerCase().includes("text/css")) {
+    const rawCss = await upstreamRes.text();
+    const rewrittenCss = rewriteCssUrls(rawCss, targetUrl);
+    resHeaders.delete("Content-Length");
+    return new Response(rewrittenCss, {
       status: upstreamRes.status,
       statusText: upstreamRes.statusText,
       headers: resHeaders
@@ -436,10 +515,9 @@ function getPortalHTML(clientIp) {
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
     "  <title>Online Bible</title>",
     "  <style>",
-    "    :root { --bg: #0c0e13; --surface: #141821; --surface-2: #1c2230; --text: #eef1f6; --muted: #8c95aa; --accent: #e5b84b; --border: #272e3f; --danger: #ef4444; --warn: #f59e0b; }",
+    "    :root { --bg: #0c0e13; --surface: #141821; --surface-2: #1c2230; --text: #eef1f6; --muted: #8c95aa; --accent: #e5b84b; --border: #272e3f; --danger: #ef4444; }",
     "    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }",
     '    body { margin: 0; min-height: 100dvh; font-family: Georgia, "Times New Roman", serif; background: var(--bg); color: var(--text); line-height: 1.75; }',
-    "    #readerView { display: block; }",
     "    #readerView.hidden { display: none; }",
     "    header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem; padding: 0.85rem 1.1rem; background: var(--surface); border-bottom: 1px solid var(--border); font-family: system-ui, -apple-system, sans-serif; }",
     "    .brand { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.1em; color: var(--accent); }",
@@ -448,21 +526,21 @@ function getPortalHTML(clientIp) {
     "    select { flex: 1 1 120px; }",
     "    #filterInput { flex: 2 1 180px; }",
     "    select:focus, input:focus { outline: none; border-color: var(--accent); }",
-    "    button { cursor: pointer; border-color: var(--accent); color: var(--accent); font-weight: 600; transition: background 0.15s, transform 0.1s; }",
+    "    button { cursor: pointer; border-color: var(--accent); color: var(--accent); font-weight: 600; transition: background 0.15s; }",
     "    button:hover { background: rgba(229, 184, 75, 0.15); }",
     "    main { max-width: 760px; margin: 1.35rem auto; padding: 0 1rem calc(4.5rem + env(safe-area-inset-bottom)); }",
     "    .chapter-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.65rem; margin-bottom: 1rem; }",
     "    h1 { margin: 0; font-weight: 400; font-size: 1.6rem; }",
     "    .nav-btns { display: flex; gap: 0.45rem; font-family: system-ui, sans-serif; }",
     "    .nav-btns button { min-height: 38px; padding: 0.3rem 0.75rem; font-size: 14px; }",
-    "    .verse { margin: 0.4rem 0; padding: 0.42rem 0.6rem; border-radius: 7px; cursor: pointer; transition: background 0.12s; }",
+    "    .verse { margin: 0.4rem 0; padding: 0.42rem 0.6rem; border-radius: 7px; cursor: pointer; }",
     "    .verse:hover { background: rgba(255, 255, 255, 0.04); }",
     "    .verse-num { font-family: system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; color: var(--accent); vertical-align: super; margin-right: 0.4rem; user-select: none; }",
     "    #portalView { display: none; position: fixed; inset: 0; width: 100%; height: 100dvh; background: var(--bg); z-index: 50; flex-direction: column; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }",
     "    #portalView.active { display: flex; }",
     "    #browserBar { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; padding: 0.6rem 0.8rem; background: var(--surface); border-bottom: 1px solid var(--border); }",
     "    .nav-btn { min-height: 36px; padding: 0.3rem 0.65rem; font-size: 13px; border-radius: 8px; }",
-    "    #addressBarInput { flex: 1 1 260px; min-height: 36px; padding: 0.35rem 0.75rem; font-size: 14px; background: var(--bg); }",
+    "    #addressBarInput { flex: 1 1 260px; min-height: 36px; padding: 0.35rem 0.75rem; font-size: 14px; }",
     "    #accountPill { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--surface-2); border: 1px solid var(--border); padding: 0.3rem 0.65rem; border-radius: 999px; }",
     "    #bookmarksBar { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.45rem 0.8rem; background: #10131a; border-bottom: 1px solid var(--border); font-size: 12px; }",
     "    .bm-btn { min-height: 28px; padding: 0.2rem 0.65rem; font-size: 12px; border-radius: 999px; border-color: var(--border); color: var(--text); background: var(--surface); }",
@@ -645,7 +723,7 @@ function getPortalHTML(clientIp) {
     "      </div>",
     "    </div>",
     '    <div id="frameStage">',
-    '      <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; clipboard-read; clipboard-write; xr-spatial-tracking; gamepad; fullscreen" allowfullscreen></iframe>',
+    '      <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad" allowfullscreen></iframe>',
     "    </div>",
     '    <div id="dock">',
     '      <button id="dockBibleBtn" class="dock-btn" type="button">Bible</button>',
@@ -690,9 +768,7 @@ function getPortalHTML(clientIp) {
     '    const adminEmailInput = document.getElementById("adminEmailInput");',
     '    const adminPasswordInput = document.getElementById("adminPasswordInput");',
     '    const adminLoginErr = document.getElementById("adminLoginErr");',
-    '    const adminLoginBackBtn = document.getElementById("adminLoginBackBtn");',
     '    const adminSignOutBtn = document.getElementById("adminSignOutBtn");',
-    '    const adminCloseBtn = document.getElementById("adminCloseBtn");',
     '    const adminStatusMsg = document.getElementById("adminStatusMsg");',
     '    const manualBanForm = document.getElementById("manualBanForm");',
     '    const banTargetInput = document.getElementById("banTargetInput");',
@@ -740,7 +816,7 @@ function getPortalHTML(clientIp) {
     "    async function syncBookmarks() {",
     "      if (!db) return;",
     "      try {",
-    "        const snap = await getDocs(collection(db, 'bookmarks'));",
+    "        const snap = await getDocs(collection(db, '" + BOOKMARKS_COLLECTION + "'));",
     "        const list = [];",
     "        snap.forEach((d) => {",
     "          const data = d.data() || {};",
@@ -774,7 +850,7 @@ function getPortalHTML(clientIp) {
     "      const keywords = [];",
     "      if (!db) return { domains, keywords };",
     "      try {",
-    "        const snap = await getDocs(collection(db, 'filter'));",
+    "        const snap = await getDocs(collection(db, '" + FILTER_COLLECTION + "'));",
     "        snap.forEach((d) => {",
     "          const data = d.data() || {};",
     "          if (Array.isArray(data.domains)) data.domains.forEach((x) => x && domains.push(String(x).toLowerCase()));",
@@ -1137,7 +1213,7 @@ function getPortalHTML(clientIp) {
     "        const dest = looksLikeDomain",
     "          ? (/^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed)",
     "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
-    "        return '/go?target=' + encodeURIComponent(dest);",
+    "        return '" + PROXY_PREFIX + "?target=' + encodeURIComponent(dest);",
     "      }",
     "      function navigateTo(rawInput, record) {",
     "        const trimmed = String(rawInput || '').trim();",
@@ -1146,7 +1222,7 @@ function getPortalHTML(clientIp) {
     '          alert("Blocked by filter.");',
     "          return;",
     "        }",
-    "        const proxied = trimmed.startsWith('/go?target=') ? trimmed : buildProxyUrl(trimmed);",
+    "        const proxied = trimmed.startsWith('" + PROXY_PREFIX + "?target=') ? trimmed : buildProxyUrl(trimmed);",
     "        if (!proxied) return;",
     '        signUpBox.classList.remove("active");',
     '        termsBox.classList.remove("active");',
