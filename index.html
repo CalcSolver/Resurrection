@@ -104,7 +104,7 @@
       background: var(--bg);
       z-index: 50;
       flex-direction: column;
-      overflow: hidden;
+      overflow-y: auto;
       font-family: system-ui, -apple-system, sans-serif;
     }
     #portalView.active { display: flex; }
@@ -133,14 +133,14 @@
       flex-wrap: wrap;
       gap: 0.4rem;
       align-items: center;
-      padding: 0.45rem 0.8rem;
+      padding: 0.55rem 0.8rem;
       background: #10131a;
       border-bottom: 1px solid var(--border);
       font-size: 12px;
     }
     .bm-btn {
-      min-height: 28px;
-      padding: 0.2rem 0.65rem;
+      min-height: 30px;
+      padding: 0.25rem 0.7rem;
       font-size: 12px;
       border-radius: 999px;
       border-color: var(--border);
@@ -228,41 +228,15 @@
     .gate-row { display: flex; gap: 0.6rem; flex-direction: column; }
     .btn-primary { background: var(--accent); color: #0c0e13; border-color: var(--accent); }
     .btn-secondary { background: transparent; color: var(--muted); border-color: var(--border); }
-    #frameStage { display: none; flex: 1; width: 100%; height: 100%; position: relative; }
-    #frameStage.active { display: block; }
-    #targetFrame { width: 100%; height: calc(100% - 34px); border: none; background: #ffffff; }
-    #frameNoticeBar {
-      display: flex;
-      justify-content: space-between;
+    #launcherStage {
+      display: none;
+      flex: 1;
       align-items: center;
-      gap: 0.5rem;
-      height: 34px;
-      padding: 0.25rem 0.75rem;
-      background: var(--surface-2);
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--muted);
+      justify-content: center;
+      padding: 1.25rem;
+      background: radial-gradient(circle at top, #1b2232 0%, #0c0e13 72%);
     }
-    #dock {
-      position: fixed;
-      bottom: calc(14px + env(safe-area-inset-bottom));
-      right: calc(14px + env(safe-area-inset-right));
-      z-index: 2147483647;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .dock-btn {
-      min-height: 40px;
-      padding: 0.45rem 0.9rem;
-      border-radius: 999px;
-      background: rgba(20, 24, 33, 0.94);
-      border: 1px solid var(--accent);
-      color: var(--accent);
-      font-size: 13px;
-      font-weight: 600;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-    }
+    #launcherStage.active { display: flex; }
     .err-msg { color: var(--danger); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.4rem; }
     .info-msg { color: var(--accent); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.4rem; }
     #banScreen {
@@ -327,12 +301,10 @@
 
   <div id="portalView" aria-label="Resurrection Portal">
     <div id="browserBar">
-      <button id="backBtn" class="nav-btn" type="button">&larr;</button>
-      <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>
-      <button id="barReloadBtn" class="nav-btn" type="button">Reload</button>
+      <button id="backToBibleBarBtn" class="nav-btn" type="button">Bible</button>
       <form id="addressForm" style="display:flex;flex:1 1 260px;gap:0.4rem;margin:0">
         <input id="addressBarInput" type="text" placeholder="Enter URL or search query..." aria-label="Address bar" />
-        <button class="nav-btn" type="submit">Go</button>
+        <button class="nav-btn" type="submit">Open</button>
       </form>
       <span id="accountPill">Guest</span>
     </div>
@@ -368,9 +340,9 @@
       <div class="gate-card">
         <div class="gate-tag">Terms &amp; Access</div>
         <h2>Accept Terms to Continue</h2>
-        <p>Direct static mode loads allowed destinations directly in an embedded frame. Sites that block iframe embedding can be opened in a new tab.</p>
+        <p>Filtered sites and search terms are blocked. Allowed bookmarks and addresses open directly in a browser tab.</p>
         <div class="gate-row">
-          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Open</button>
+          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Continue</button>
           <button id="backToBibleFromTermsBtn" class="btn-secondary" type="button">Back to Bible</button>
         </div>
       </div>
@@ -444,24 +416,17 @@
       </div>
     </div>
 
-    <div id="frameStage">
-      <div id="frameNoticeBar">
-        <span id="frameUrlLabel">Ready</span>
-        <a id="openExternalLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600">Open in Tab &nearr;</a>
+    <div id="launcherStage">
+      <div class="gate-card">
+        <div class="gate-tag">Launcher Ready</div>
+        <h2 id="launcherTitle">Select a Bookmark or Enter a URL</h2>
+        <p id="launcherDesc">Click any bookmark above or enter a URL/search in the bar to open it in a new tab.</p>
+        <div id="launcherMsg" class="info-msg"></div>
+        <div class="gate-row" style="margin-top:0.85rem">
+          <a id="launcherDirectLink" href="#" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0.45rem 0.75rem;border-radius:9px;background:var(--accent);color:#0c0e13;text-decoration:none;font-weight:700">Open Tab</a>
+          <button id="launcherBibleBtn" class="btn-secondary" type="button">Back to Bible</button>
+        </div>
       </div>
-      <iframe
-        id="targetFrame"
-        src=""
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock"
-        allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad"
-        allowfullscreen
-      ></iframe>
-    </div>
-
-    <div id="dock">
-      <button id="dockBibleBtn" class="dock-btn" type="button">Bible</button>
-      <button id="dockReloadBtn" class="dock-btn" type="button">Reload</button>
-      <button id="dockFullscreenBtn" class="dock-btn" type="button">Fullscreen</button>
     </div>
   </div>
 
@@ -499,7 +464,6 @@
 
     const ADMIN_EMAIL = "REPLACE_WITH_YOUR_ADMIN_EMAIL";
 
-    // Built-in default filter rules combined with Firestore /filter rules
     const DEFAULT_FILTER = {
       domains: [],
       keywords: []
@@ -520,8 +484,7 @@
     const termsBox = document.getElementById("termsBox");
     const adminLoginBox = document.getElementById("adminLoginBox");
     const adminDashboardBox = document.getElementById("adminDashboardBox");
-    const frameStage = document.getElementById("frameStage");
-    const targetFrame = document.getElementById("targetFrame");
+    const launcherStage = document.getElementById("launcherStage");
     const signUpForm = document.getElementById("signUpForm");
     const accNameInput = document.getElementById("accNameInput");
     const accEmailInput = document.getElementById("accEmailInput");
@@ -536,9 +499,7 @@
     const adminEmailInput = document.getElementById("adminEmailInput");
     const adminPasswordInput = document.getElementById("adminPasswordInput");
     const adminLoginErr = document.getElementById("adminLoginErr");
-    const adminLoginBackBtn = document.getElementById("adminLoginBackBtn");
     const adminSignOutBtn = document.getElementById("adminSignOutBtn");
-    const adminCloseBtn = document.getElementById("adminCloseBtn");
     const adminStatusMsg = document.getElementById("adminStatusMsg");
     const manualBanForm = document.getElementById("manualBanForm");
     const banTargetInput = document.getElementById("banTargetInput");
@@ -795,8 +756,7 @@
       portalView.classList.add("active");
       signUpBox.classList.remove("active");
       termsBox.classList.remove("active");
-      frameStage.classList.remove("active");
-      targetFrame.src = "";
+      launcherStage.classList.remove("active");
       adminLoginErr.textContent = "";
       adminStatusMsg.textContent = "";
       if (isCurrentUserAdmin()) {
@@ -923,8 +883,7 @@
       termsBox.classList.remove("active");
       adminLoginBox.classList.remove("active");
       adminDashboardBox.classList.remove("active");
-      frameStage.classList.remove("active");
-      targetFrame.src = "";
+      launcherStage.classList.remove("active");
       activeFilter = await syncFilter();
       await syncBookmarks();
       const savedEmail = localStorage.getItem("resurrection_email") || "";
@@ -1080,33 +1039,27 @@
       const termsBox = document.getElementById("termsBox");
       const adminLoginBox = document.getElementById("adminLoginBox");
       const adminDashboardBox = document.getElementById("adminDashboardBox");
-      const frameStage = document.getElementById("frameStage");
-      const targetFrame = document.getElementById("targetFrame");
-      const frameUrlLabel = document.getElementById("frameUrlLabel");
-      const openExternalLink = document.getElementById("openExternalLink");
+      const launcherStage = document.getElementById("launcherStage");
+      const launcherTitle = document.getElementById("launcherTitle");
+      const launcherDesc = document.getElementById("launcherDesc");
+      const launcherMsg = document.getElementById("launcherMsg");
+      const launcherDirectLink = document.getElementById("launcherDirectLink");
       const addressForm = document.getElementById("addressForm");
       const addressBarInput = document.getElementById("addressBarInput");
-      const backBtn = document.getElementById("backBtn");
-      const forwardBtn = document.getElementById("forwardBtn");
-      const barReloadBtn = document.getElementById("barReloadBtn");
+      const backToBibleBarBtn = document.getElementById("backToBibleBarBtn");
       const acceptTermsBtn = document.getElementById("acceptTermsBtn");
       const backToBibleFromTermsBtn = document.getElementById("backToBibleFromTermsBtn");
       const cancelSignUpBtn = document.getElementById("cancelSignUpBtn");
       const adminLoginBackBtn = document.getElementById("adminLoginBackBtn");
       const adminCloseBtn = document.getElementById("adminCloseBtn");
-      const dockBibleBtn = document.getElementById("dockBibleBtn");
-      const dockReloadBtn = document.getElementById("dockReloadBtn");
-      const dockFullscreenBtn = document.getElementById("dockFullscreenBtn");
+      const launcherBibleBtn = document.getElementById("launcherBibleBtn");
       const bookSelect = document.getElementById("bookSelect");
       const chapterSelect = document.getElementById("chapterSelect");
       const filterInput = document.getElementById("filterInput");
       const versesContainer = document.getElementById("versesContainer");
       const passageTitle = document.getElementById("passageTitle");
 
-      const historyStack = [];
-      let historyPos = -1;
-
-      function resolveDirectUrl(rawInput) {
+      function resolveTargetUrl(rawInput) {
         const trimmed = String(rawInput || "").trim();
         if (!trimmed) return "";
         const looksLikeDomain = /^(https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed);
@@ -1116,74 +1069,54 @@
         return "https://duckduckgo.com/?q=" + encodeURIComponent(trimmed);
       }
 
-      function navigateTo(rawInput, record) {
+      function launchDestination(rawInput) {
         const trimmed = String(rawInput || "").trim();
         if (!trimmed) return;
         if (typeof window.isBlockedByFilter === "function" && window.isBlockedByFilter(trimmed)) {
           alert("Blocked by filter.");
           return;
         }
-        const resolved = resolveDirectUrl(trimmed);
-        if (!resolved || typeof window.isBlockedByFilter === "function" && window.isBlockedByFilter(resolved)) {
+        const resolved = resolveTargetUrl(trimmed);
+        if (!resolved || (typeof window.isBlockedByFilter === "function" && window.isBlockedByFilter(resolved))) {
           alert("Blocked by filter.");
           return;
         }
+
         signUpBox.classList.remove("active");
         termsBox.classList.remove("active");
         adminLoginBox.classList.remove("active");
         adminDashboardBox.classList.remove("active");
-        frameStage.classList.add("active");
+        launcherStage.classList.add("active");
         addressBarInput.value = trimmed;
-        frameUrlLabel.textContent = resolved;
-        openExternalLink.href = resolved;
-        if (record !== false) {
-          if (historyStack[historyPos] !== resolved) {
-            historyStack.splice(historyPos + 1);
-            historyStack.push(resolved);
-            historyPos = historyStack.length - 1;
-          }
-        }
-        targetFrame.src = resolved;
+        launcherTitle.textContent = resolved;
+        launcherDesc.textContent = "Opened in a new tab. If pop-ups were blocked, click Open Tab below.";
+        launcherDirectLink.href = resolved;
+
+        const win = window.open(resolved, "_blank", "noopener,noreferrer");
+        launcherMsg.textContent = win
+          ? "Opened in a new tab."
+          : "Pop-up blocked by browser — click Open Tab below.";
       }
 
-      window.openPortalUrl = function(u) { navigateTo(u, true); };
+      window.openPortalUrl = function(u) { launchDestination(u); };
 
       addressForm.addEventListener("submit", function(e) {
         e.preventDefault();
-        navigateTo(addressBarInput.value, true);
-      });
-
-      backBtn.addEventListener("click", function() {
-        if (historyPos > 0) {
-          historyPos -= 1;
-          navigateTo(historyStack[historyPos], false);
-        }
-      });
-
-      forwardBtn.addEventListener("click", function() {
-        if (historyPos < historyStack.length - 1) {
-          historyPos += 1;
-          navigateTo(historyStack[historyPos], false);
-        }
-      });
-
-      barReloadBtn.addEventListener("click", function() {
-        if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);
+        launchDestination(addressBarInput.value);
       });
 
       acceptTermsBtn.addEventListener("click", function() {
         const firstBm = typeof window.getFirstBookmarkUrl === "function" ? window.getFirstBookmarkUrl() : "";
         if (firstBm) {
-          navigateTo(firstBm, true);
+          launchDestination(firstBm);
         } else {
           termsBox.classList.remove("active");
-          frameStage.classList.add("active");
+          launcherStage.classList.add("active");
         }
       });
 
       function backToBible() {
-        frameStage.classList.remove("active");
-        targetFrame.src = "";
+        launcherStage.classList.remove("active");
         termsBox.classList.remove("active");
         signUpBox.classList.remove("active");
         adminLoginBox.classList.remove("active");
@@ -1192,22 +1125,12 @@
         readerView.classList.remove("hidden");
       }
 
+      backToBibleBarBtn.addEventListener("click", backToBible);
       cancelSignUpBtn.addEventListener("click", backToBible);
       backToBibleFromTermsBtn.addEventListener("click", backToBible);
       adminLoginBackBtn.addEventListener("click", backToBible);
       adminCloseBtn.addEventListener("click", backToBible);
-      dockBibleBtn.addEventListener("click", backToBible);
-
-      dockReloadBtn.addEventListener("click", function() {
-        if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);
-      });
-
-      dockFullscreenBtn.addEventListener("click", async function() {
-        try {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          else await document.documentElement.requestFullscreen();
-        } catch {}
-      });
+      launcherBibleBtn.addEventListener("click", backToBible);
 
       BOOKS.forEach(function(book) {
         const opt = document.createElement("option");
