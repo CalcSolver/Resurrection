@@ -107,7 +107,9 @@ function rewriteCss(css, baseUrl) {
 }
 
 function rewriteHtml(html, baseUrl) {
-  let out = String(html || "").replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
+  let out = String(html || "")
+    .replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "")
+    .replace(/<base\b[^>]*>/gi, "");
 
   out = out.replace(
     /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
@@ -132,70 +134,7 @@ function rewriteHtml(html, baseUrl) {
     return `${open}${rewriteCss(cssBody, baseUrl)}</style>`;
   });
 
-  const routerHook = [
-    "<script>",
-    "(function(){",
-    "  const BASE = " + JSON.stringify(baseUrl.toString()) + ";",
-    "  const PREFIX = " + JSON.stringify(ROUTE_PATH + "?url=") + ";",
-    "  function toRoute(u){",
-    "    if(!u || typeof u !== 'string') return u;",
-    "    const t = u.trim();",
-    "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:') || t.startsWith('mailto:')) return u;",
-    "    if(t.startsWith(PREFIX)) return t;",
-    "    try{",
-    "      const p = new URL(t, BASE);",
-    "      if(p.origin === window.location.origin && p.pathname === '" + ROUTE_PATH + "') return u;",
-    "      if(!/^https?:$/i.test(p.protocol)) return u;",
-    "      return PREFIX + encodeURIComponent(p.toString());",
-    "    }catch(e){ return u; }",
-    "  }",
-    "  if(typeof window.fetch === 'function'){",
-    "    const origFetch = window.fetch.bind(window);",
-    "    window.fetch = function(input, init){",
-    "      try{",
-    "        if(typeof input === 'string') return origFetch(toRoute(input), init);",
-    "        if(input && typeof input.url === 'string'){",
-    "          const next = toRoute(input.url);",
-    "          if(next !== input.url) return origFetch(new Request(next, input), init);",
-    "        }",
-    "      }catch(e){}",
-    "      return origFetch(input, init);",
-    "    };",
-    "  }",
-    "  if(window.XMLHttpRequest && window.XMLHttpRequest.prototype){",
-    "    const origOpen = window.XMLHttpRequest.prototype.open;",
-    "    window.XMLHttpRequest.prototype.open = function(method, url){",
-    "      const args = Array.prototype.slice.call(arguments);",
-    "      if(typeof args[1] === 'string') args[1] = toRoute(args[1]);",
-    "      return origOpen.apply(this, args);",
-    "    };",
-    "  }",
-    "  const origSetAttr = Element.prototype.setAttribute;",
-    "  Element.prototype.setAttribute = function(name, val){",
-    "    const k = String(name || '').toLowerCase();",
-    "    if(k === 'src' || k === 'href' || k === 'poster' || k === 'action' || k === 'data-src'){",
-    "      return origSetAttr.call(this, name, toRoute(val));",
-    "    }",
-    "    return origSetAttr.apply(this, arguments);",
-    "  };",
-    "  document.addEventListener('click', function(e){",
-    "    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;",
-    "    if(!a) return;",
-    "    const raw = a.getAttribute('href');",
-    "    const next = toRoute(raw);",
-    "    if(next && next !== raw && next.startsWith(PREFIX)){",
-    "      e.preventDefault();",
-    "      window.location.href = next;",
-    "    }",
-    "  }, true);",
-    "})();",
-    "</" + "script>"
-  ].join("");
-
-  if (/<head[^>]*>/i.test(out)) {
-    return out.replace(/<head[^>]*>/i, (m) => m + routerHook);
-  }
-  return routerHook + out;
+  return out;
 }
 
 function fixContentType(pathname, upstreamCt) {
@@ -209,6 +148,9 @@ function fixContentType(pathname, upstreamCt) {
   }
   if (ext === "wasm" && (!cleanCt || cleanCt === "application/octet-stream")) {
     return "application/wasm";
+  }
+  if (ext === "pdf" && (!cleanCt || cleanCt === "application/octet-stream")) {
+    return "application/pdf";
   }
   return upstreamCt || "application/octet-stream";
 }
@@ -303,19 +245,27 @@ async function rerouteRequest(request, targetUrl) {
       redirect: "manual"
     });
   } catch (err) {
-    return new Response("Reroute error: " + err.message, { status: 502 });
+    return new Response("Reverse proxy fetch error: " + err.message, {
+      status: 502,
+      headers: { "Access-Control-Allow-Origin": "*" }
+    });
   }
 
   if (upstream.status >= 300 && upstream.status < 400) {
     const loc = upstream.headers.get("Location");
     if (loc) {
       const next = new URL(loc, targetUrl);
-      return new Response(null, {
-        status: upstream.status,
+      const followRes = await fetch(next.toString(), {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
         headers: {
-          Location: `${ROUTE_PATH}?url=${encodeURIComponent(next.toString())}`
-        }
+          "User-Agent": headers.get("User-Agent"),
+          "Accept": headers.get("Accept") || "*/*",
+          "Referer": next.origin + "/"
+        },
+        redirect: "follow"
       });
+      upstream = followRes;
+      targetUrl = next;
     }
   }
 
@@ -382,14 +332,20 @@ export default {
     if (url.pathname === ROUTE_PATH) {
       const targetUrl = parseTargetUrl(url.searchParams.get("url") || url.searchParams.get("target") || "");
       if (!targetUrl) {
-        return new Response("Invalid target URL.", { status: 400 });
+        return new Response("Invalid target URL.", {
+          status: 400,
+          headers: { "Access-Control-Allow-Origin": "*" }
+        });
       }
       const rules = await fetchFilterRules();
       const blocked = checkBlocked(targetUrl, url.search, rules);
       if (blocked) {
         return new Response(blocked, {
           status: 403,
-          headers: { "Content-Type": "text/plain; charset=utf-8" }
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Access-Control-Allow-Origin": "*"
+          }
         });
       }
       return rerouteRequest(request, targetUrl);
@@ -525,9 +481,9 @@ function getPortalHTML(clientIp) {
     "    .gate-row { display: flex; gap: 0.6rem; flex-direction: column; }",
     "    .btn-primary { background: var(--accent); color: #0c0e13; border-color: var(--accent); }",
     "    .btn-secondary { background: transparent; color: var(--muted); border-color: var(--border); }",
-    "    #routeStage { display: none; flex: 1; width: 100%; height: 100%; }",
-    "    #routeStage.active { display: block; }",
-    "    #routeFrame { width: 100%; height: 100%; border: none; background: #ffffff; }",
+    "    #proxyStage { display: none; flex: 1; width: 100%; height: 100%; overflow: auto; background: #10131a; }",
+    "    #proxyStage.active { display: block; }",
+    "    #proxyViewport { width: 100%; min-height: 100%; background: #ffffff; color: #111111; }",
     "    #dock { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); z-index: 2147483647; display: flex; gap: 8px; flex-wrap: wrap; }",
     "    .dock-btn { min-height: 40px; padding: 0.45rem 0.9rem; border-radius: 999px; background: rgba(20, 24, 33, 0.94); border: 1px solid var(--accent); color: var(--accent); font-size: 13px; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }",
     "    .err-msg { color: var(--danger); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.4rem; }",
@@ -573,14 +529,14 @@ function getPortalHTML(clientIp) {
     '      <div id="versesContainer">Loading scripture...</div>',
     "    </main>",
     "  </div>",
-    '  <div id="portalView" aria-label="Resurrection Traffic Rerouter">',
+    '  <div id="portalView" aria-label="Resurrection Reverse Proxy">',
     '    <div id="browserBar">',
     '      <button id="backBtn" class="nav-btn" type="button">&larr;</button>',
     '      <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>',
     '      <button id="barReloadBtn" class="nav-btn" type="button">Reload</button>',
     '      <form id="addressForm" style="display:flex;flex:1 1 260px;gap:0.4rem;margin:0">',
-    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL to reroute..." aria-label="Search or enter URL" />',
-    '        <button class="nav-btn" type="submit">Route</button>',
+    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL to proxy..." aria-label="Search or enter URL" />',
+    '        <button class="nav-btn" type="submit">Go</button>',
     "      </form>",
     '      <span id="accountPill">Guest</span>',
     "    </div>",
@@ -592,7 +548,7 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Account Sign Up</div>',
     "        <h2>Create Your Account</h2>",
-    "        <p>Enter your name, email address, and verification code to unlock rerouted browsing.</p>",
+    "        <p>Enter your name, email address, and verification code to unlock proxy browsing.</p>",
     '        <form id="signUpForm" class="gate-stack">',
     '          <input id="accNameInput" type="text" maxlength="60" placeholder="Your Name" required />',
     '          <input id="accEmailInput" type="email" maxlength="120" placeholder="Your Email" required />',
@@ -613,9 +569,9 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Terms &amp; Access</div>',
     "        <h2>Accept Terms to Continue</h2>",
-    "        <p>Filtered domains and keywords are blocked. Allowed traffic is rerouted through your Worker.</p>",
+    "        <p>Filtered domains and keywords are blocked. Allowed traffic is fetched through the reverse proxy and rendered directly.</p>",
     '        <div class="gate-row">',
-    '          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Route</button>',
+    '          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Open</button>',
     '          <button id="backToBibleFromTermsBtn" class="btn-secondary" type="button">Back to Bible</button>',
     "        </div>",
     "      </div>",
@@ -684,8 +640,8 @@ function getPortalHTML(clientIp) {
     "        </div>",
     "      </div>",
     "    </div>",
-    '    <div id="routeStage">',
-    '      <iframe id="routeFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad" allowfullscreen></iframe>',
+    '    <div id="proxyStage">',
+    '      <div id="proxyViewport"></div>',
     "    </div>",
     '    <div id="dock">',
     '      <button id="dockBibleBtn" class="dock-btn" type="button">Bible</button>',
@@ -701,7 +657,7 @@ function getPortalHTML(clientIp) {
     "    const CLIENT_IP = " + JSON.stringify(clientIp) + ";",
     "    const HARDCODED_BOOKMARKS = " + JSON.stringify(HARDCODED_BOOKMARKS) + ";",
     "    const HARDCODED_FILTER = " + JSON.stringify(HARDCODED_FILTER) + ";",
-    '    const ADMIN_EMAIL = "REPLACE_WITH_YOUR_ADMIN_EMAIL";',
+    '    const ADMIN_EMAIL = "mrbeastalt@outlook.com.au";',
     "    let db = null;",
     "    let auth = null;",
     "    try {",
@@ -716,8 +672,8 @@ function getPortalHTML(clientIp) {
     '    const termsBox = document.getElementById("termsBox");',
     '    const adminLoginBox = document.getElementById("adminLoginBox");',
     '    const adminDashboardBox = document.getElementById("adminDashboardBox");',
-    '    const routeStage = document.getElementById("routeStage");',
-    '    const routeFrame = document.getElementById("routeFrame");',
+    '    const proxyStage = document.getElementById("proxyStage");',
+    '    const proxyViewport = document.getElementById("proxyViewport");',
     '    const signUpForm = document.getElementById("signUpForm");',
     '    const accNameInput = document.getElementById("accNameInput");',
     '    const accEmailInput = document.getElementById("accEmailInput");',
@@ -951,8 +907,8 @@ function getPortalHTML(clientIp) {
     "      portalView.classList.add('active');",
     "      signUpBox.classList.remove('active');",
     "      termsBox.classList.remove('active');",
-    "      routeStage.classList.remove('active');",
-    "      routeFrame.src = '';",
+    "      proxyStage.classList.remove('active');",
+    "      proxyViewport.innerHTML = '';",
     "      adminLoginErr.textContent = '';",
     "      adminStatusMsg.textContent = '';",
     "      if (isCurrentUserAdmin()) {",
@@ -1060,8 +1016,8 @@ function getPortalHTML(clientIp) {
     "      termsBox.classList.remove('active');",
     "      adminLoginBox.classList.remove('active');",
     "      adminDashboardBox.classList.remove('active');",
-    "      routeStage.classList.remove('active');",
-    "      routeFrame.src = '';",
+    "      proxyStage.classList.remove('active');",
+    "      proxyViewport.innerHTML = '';",
     "      activeFilter = await syncFilter();",
     "      await syncBookmarks();",
     "      const savedEmail = localStorage.getItem('resurrection_email') || '';",
@@ -1146,8 +1102,8 @@ function getPortalHTML(clientIp) {
     '      const termsBox = document.getElementById("termsBox");',
     '      const adminLoginBox = document.getElementById("adminLoginBox");',
     '      const adminDashboardBox = document.getElementById("adminDashboardBox");',
-    '      const routeStage = document.getElementById("routeStage");',
-    '      const routeFrame = document.getElementById("routeFrame");',
+    '      const proxyStage = document.getElementById("proxyStage");',
+    '      const proxyViewport = document.getElementById("proxyViewport");',
     '      const addressForm = document.getElementById("addressForm");',
     '      const addressBarInput = document.getElementById("addressBarInput");',
     '      const backBtn = document.getElementById("backBtn");',
@@ -1168,6 +1124,11 @@ function getPortalHTML(clientIp) {
     '      const passageTitle = document.getElementById("passageTitle");',
     "      const historyStack = [];",
     "      let historyPos = -1;",
+    "      let shadowRoot = null;",
+    "      function ensureShadowRoot() {",
+    "        if (!shadowRoot) shadowRoot = proxyViewport.attachShadow({ mode: 'open' });",
+    "        return shadowRoot;",
+    "      }",
     "      function buildRouteUrl(rawInput) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return '';",
@@ -1177,7 +1138,52 @@ function getPortalHTML(clientIp) {
     "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
     "        return '" + ROUTE_PATH + "?url=' + encodeURIComponent(dest);",
     "      }",
-    "      function routeTo(rawInput, record) {",
+    "      async function renderProxiedResponse(res, root) {",
+    "        const ct = (res.headers.get('content-type') || '').toLowerCase();",
+    "        if (!res.ok) {",
+    "          const errText = await res.text();",
+    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#111\"><h3>Proxy Response (' + res.status + ')</h3><p>' + errText.replace(/</g, '&lt;') + '</p></div>';",
+    "          return;",
+    "        }",
+    "        if (ct.includes('text/html')) {",
+    "          const htmlText = await res.text();",
+    "          root.innerHTML = htmlText;",
+    "          root.querySelectorAll('a[href]').forEach(function(a) {",
+    "            a.addEventListener('click', function(ev) {",
+    "              const h = a.getAttribute('href');",
+    "              if (h && !h.startsWith('#') && !h.startsWith('javascript:')) {",
+    "                ev.preventDefault();",
+    "                routeTo(h, true);",
+    "              }",
+    "            });",
+    "          });",
+    "          const scripts = Array.from(root.querySelectorAll('script'));",
+    "          for (const oldScript of scripts) {",
+    "            const fresh = document.createElement('script');",
+    "            Array.from(oldScript.attributes).forEach(function(attr) { fresh.setAttribute(attr.name, attr.value); });",
+    "            if (oldScript.src) {",
+    "              fresh.src = oldScript.src;",
+    "            } else {",
+    "              fresh.textContent = oldScript.textContent || '';",
+    "            }",
+    "            oldScript.parentNode.replaceChild(fresh, oldScript);",
+    "          }",
+    "          return;",
+    "        }",
+    "        const blob = await res.blob();",
+    "        const objUrl = URL.createObjectURL(blob);",
+    "        if (ct.includes('application/pdf')) {",
+    "          root.innerHTML = '<div style=\"padding:16px;font-family:system-ui\"><a href=\"' + objUrl + '\" download=\"document.pdf\" style=\"display:inline-block;padding:8px 14px;background:#0c0e13;color:#e5b84b;border-radius:8px;text-decoration:none;font-weight:700\">Download / Open Proxied PDF</a><div style=\"margin-top:12px;color:#333\">PDF fetched via reverse proxy (' + Math.round(blob.size / 1024) + ' KB).</div></div>';",
+    "          return;",
+    "        }",
+    "        if (ct.startsWith('image/')) {",
+    "          root.innerHTML = '<div style=\"padding:16px;text-align:center\"><img src=\"' + objUrl + '\" style=\"max-width:100%;height:auto\" /></div>';",
+    "          return;",
+    "        }",
+    "        const text = await blob.text();",
+    "        root.innerHTML = '<pre style=\"padding:16px;white-space:pre-wrap;word-break:break-word;font-family:monospace;color:#111\">' + text.replace(/</g, '&lt;') + '</pre>';",
+    "      }",
+    "      async function routeTo(rawInput, record) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return;",
     "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(trimmed)) {",
@@ -1194,7 +1200,7 @@ function getPortalHTML(clientIp) {
     '        termsBox.classList.remove("active");',
     '        adminLoginBox.classList.remove("active");',
     '        adminDashboardBox.classList.remove("active");',
-    '        routeStage.classList.add("active");',
+    '        proxyStage.classList.add("active");',
     "        addressBarInput.value = trimmed;",
     "        if (record !== false) {",
     "          if (historyStack[historyPos] !== routed) {",
@@ -1203,7 +1209,14 @@ function getPortalHTML(clientIp) {
     "            historyPos = historyStack.length - 1;",
     "          }",
     "        }",
-    "        routeFrame.src = routed;",
+    "        const root = ensureShadowRoot();",
+    '        root.innerHTML = \'<div style="padding:24px;font-family:system-ui;color:#111">Routing through reverse proxy...</div>\';',
+    "        try {",
+    "          const res = await fetch(routed, { credentials: 'same-origin' });",
+    "          await renderProxiedResponse(res, root);",
+    "        } catch (err) {",
+    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#b91c1c\">Reverse proxy error: ' + String(err.message || err).replace(/</g, '&lt;') + '</div>';",
+    "        }",
     "      }",
     "      window.openPortalUrl = function(u) { routeTo(u, true); };",
     '      addressForm.addEventListener("submit", function(e) {',
@@ -1225,12 +1238,13 @@ function getPortalHTML(clientIp) {
     "          routeTo(firstBm, true);",
     "        } else {",
     '          termsBox.classList.remove("active");',
-    '          routeStage.classList.add("active");',
+    '          proxyStage.classList.add("active");',
     "        }",
     "      });",
     "      function backToBible() {",
-    '        routeStage.classList.remove("active");',
-    '        routeFrame.src = "";',
+    '        proxyStage.classList.remove("active");',
+    "        if (shadowRoot) shadowRoot.innerHTML = '';",
+    '        proxyViewport.innerHTML = "";',
     '        termsBox.classList.remove("active");',
     '        signUpBox.classList.remove("active");',
     '        adminLoginBox.classList.remove("active");',
