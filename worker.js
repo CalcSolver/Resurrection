@@ -1,4 +1,3 @@
-const PROXY_PREFIX = "/go";
 const BOOKMARKS_COLLECTION = "bookmarks";
 const FILTER_COLLECTION = "filter";
 
@@ -11,211 +10,57 @@ const FIREBASE_CONFIG = {
   appId: "1:735863506276:ios:ded15b8acf2225f76e2671"
 };
 
-function normalizeUrlInput(rawValue) {
-  if (typeof rawValue !== "string") return null;
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : "https://" + trimmed;
-  try {
-    const parsed = new URL(withScheme);
-    if (!/^https?:$/i.test(parsed.protocol) || !parsed.hostname) return null;
-    return parsed;
-  } catch {
-    return null;
+const HARDCODED_BOOKMARKS = [
+  {
+    id: "hc_kesiwufunoru_pdf",
+    title: "Kesiwufunoru PDF",
+    url: "https://cdn.prod.website-files.com/66f4127dfa701cf1e7cea63e/6710aa44f56ded514705b4d5_kesiwufunoru.pdf",
+    order: 1
+  },
+  {
+    id: "hc_opus_2k",
+    title: "Opus 2K",
+    url: "https://genex.games/opus-2k",
+    order: 2
+  },
+  {
+    id: "hc_cork7",
+    title: "Cork7",
+    url: "https://cork7.com/",
+    order: 3
+  },
+  {
+    id: "hc_coolmathgames",
+    title: "Coolmath Games",
+    url: "https://www.coolmathgames.com/",
+    order: 4
+  },
+  {
+    id: "hc_jacksonhagen",
+    title: "Jackson Hagen",
+    url: "https://jacksonhagen.vercel.app",
+    order: 5
   }
-}
+];
 
-function encodeTargetParam(targetUrl) {
-  return encodeURIComponent(targetUrl.toString());
-}
-
-function decodeTargetFromRequest(url) {
-  const rawParam = url.searchParams.get("target") || url.searchParams.get("u") || "";
-  if (!rawParam) return null;
-  try {
-    return normalizeUrlInput(decodeURIComponent(rawParam)) || normalizeUrlInput(rawParam);
-  } catch {
-    return normalizeUrlInput(rawParam);
-  }
-}
-
-function inferMimeType(pathname, upstreamCt) {
-  const cleanCt = (upstreamCt || "").split(";")[0].trim().toLowerCase();
-  const extMatch = (pathname || "").toLowerCase().match(/\.([a-z0-9]+)$/);
-  const ext = extMatch ? extMatch[1] : "";
-
-  if (ext === "js" || ext === "mjs") {
-    if (!cleanCt || cleanCt === "text/plain" || cleanCt === "application/octet-stream") {
-      return "application/javascript; charset=utf-8";
-    }
-  }
-  if (ext === "css" && (!cleanCt || cleanCt === "text/plain")) {
-    return "text/css; charset=utf-8";
-  }
-  if (ext === "wasm" && (!cleanCt || cleanCt === "application/octet-stream")) {
-    return "application/wasm";
-  }
-  if (ext === "json" && (!cleanCt || cleanCt === "text/plain")) {
-    return "application/json; charset=utf-8";
-  }
-  if (ext === "svg" && (!cleanCt || cleanCt === "text/plain")) {
-    return "image/svg+xml";
-  }
-  if (ext === "woff2") return "font/woff2";
-  if (ext === "woff") return "font/woff";
-
-  return upstreamCt || "application/octet-stream";
-}
-
-function toProxiedUrl(rawUrl, currentTargetUrl) {
-  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
-  const trimmed = rawUrl.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("#") ||
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("mailto:") ||
-    trimmed.startsWith(`${PROXY_PREFIX}?`)
-  ) {
-    return rawUrl;
-  }
-  try {
-    const resolved = new URL(trimmed, currentTargetUrl);
-    if (!/^https?:$/i.test(resolved.protocol)) return rawUrl;
-    return `${PROXY_PREFIX}?target=${encodeTargetParam(resolved)}`;
-  } catch {
-    return rawUrl;
-  }
-}
-
-function rewriteSrcset(srcsetVal, currentTargetUrl) {
-  if (!srcsetVal || typeof srcsetVal !== "string") return srcsetVal;
-  return srcsetVal
-    .split(",")
-    .map((part) => {
-      const tokens = part.trim().split(/\s+/);
-      if (!tokens[0]) return part;
-      tokens[0] = toProxiedUrl(tokens[0], currentTargetUrl);
-      return tokens.join(" ");
-    })
-    .join(", ");
-}
-
-function rewriteCssUrls(cssText, currentTargetUrl) {
-  if (!cssText || typeof cssText !== "string") return cssText;
-  return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, q, innerUrl) => {
-    const mapped = toProxiedUrl(innerUrl, currentTargetUrl);
-    return `url(${q}${mapped}${q})`;
-  });
-}
-
-function rewriteHtml(html, currentTargetUrl) {
-  let out = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
-
-  out = out.replace(
-    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
-    (match, prefix, quote, val, endQuote) => {
-      const mapped = toProxiedUrl(val, currentTargetUrl);
-      return `${prefix}${quote}${mapped}${endQuote}`;
-    }
-  );
-
-  out = out.replace(/(\ssrcset=)(["'])([^"']*)(\2)/gi, (match, prefix, quote, val, endQuote) => {
-    const mapped = rewriteSrcset(val, currentTargetUrl);
-    return `${prefix}${quote}${mapped}${endQuote}`;
-  });
-
-  out = out.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (fullMatch, cssBody) => {
-    const openTag = fullMatch.slice(0, fullMatch.indexOf(">") + 1);
-    return `${openTag}${rewriteCssUrls(cssBody, currentTargetUrl)}</style>`;
-  });
-
-  const shim = [
-    "<script>",
-    "(function(){",
-    "  const CURRENT = " + JSON.stringify(currentTargetUrl.toString()) + ";",
-    "  const PREFIX = " + JSON.stringify(PROXY_PREFIX + "?target=") + ";",
-    "  function mapToProxy(u){",
-    "    if(!u || typeof u !== 'string') return u;",
-    "    const t = u.trim();",
-    "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:') || t.startsWith('mailto:')) return u;",
-    "    if(t.startsWith(PREFIX)) return t;",
-    "    try{",
-    "      const p = new URL(t, CURRENT);",
-    "      if(p.origin === window.location.origin && p.pathname.startsWith('/go')) return u;",
-    "      if(!/^https?:$/i.test(p.protocol)) return u;",
-    "      return PREFIX + encodeURIComponent(p.toString());",
-    "    }catch(e){ return u; }",
-    "  }",
-    "  function wrapSrc(proto){",
-    "    if(!proto) return;",
-    "    const desc = Object.getOwnPropertyDescriptor(proto, 'src');",
-    "    if(desc && desc.set){",
-    "      Object.defineProperty(proto, 'src', {",
-    "        configurable: true,",
-    "        enumerable: desc.enumerable,",
-    "        get: desc.get,",
-    "        set: function(val){ return desc.set.call(this, mapToProxy(val)); }",
-    "      });",
-    "    }",
-    "  }",
-    "  if(window.HTMLMediaElement) wrapSrc(window.HTMLMediaElement.prototype);",
-    "  if(window.HTMLSourceElement) wrapSrc(window.HTMLSourceElement.prototype);",
-    "  if(window.HTMLScriptElement) wrapSrc(window.HTMLScriptElement.prototype);",
-    "  const origSetAttr = Element.prototype.setAttribute;",
-    "  Element.prototype.setAttribute = function(name, val){",
-    "    const low = String(name || '').toLowerCase();",
-    "    if(low === 'src' || low === 'href' || low === 'poster' || low === 'action' || low === 'data-src'){",
-    "      return origSetAttr.call(this, name, mapToProxy(val));",
-    "    }",
-    "    return origSetAttr.apply(this, arguments);",
-    "  };",
-    "  if(typeof window.fetch === 'function'){",
-    "    const origFetch = window.fetch.bind(window);",
-    "    window.fetch = function(input, init){",
-    "      try{",
-    "        if(typeof input === 'string'){",
-    "          return origFetch(mapToProxy(input), init);",
-    "        }",
-    "        if(input && typeof input.url === 'string'){",
-    "          const mappedUrl = mapToProxy(input.url);",
-    "          if(mappedUrl !== input.url){",
-    "            return origFetch(new Request(mappedUrl, input), init);",
-    "          }",
-    "        }",
-    "      }catch(e){}",
-    "      return origFetch(input, init);",
-    "    };",
-    "  }",
-    "  if(window.XMLHttpRequest && window.XMLHttpRequest.prototype){",
-    "    const origOpen = window.XMLHttpRequest.prototype.open;",
-    "    window.XMLHttpRequest.prototype.open = function(method, url){",
-    "      const args = Array.prototype.slice.call(arguments);",
-    "      if(typeof args[1] === 'string') args[1] = mapToProxy(args[1]);",
-    "      return origOpen.apply(this, args);",
-    "    };",
-    "  }",
-    "  document.addEventListener('click', function(e){",
-    "    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;",
-    "    if(!a) return;",
-    "    const raw = a.getAttribute('href');",
-    "    const mapped = mapToProxy(raw);",
-    "    if(mapped && mapped !== raw && mapped.startsWith(PREFIX)){",
-    "      e.preventDefault();",
-    "      window.location.href = mapped;",
-    "    }",
-    "  }, true);",
-    "})();",
-    "</" + "script>"
-  ].join("");
-
-  if (/<head[^>]*>/i.test(out)) {
-    return out.replace(/<head[^>]*>/i, (m) => m + shim);
-  }
-  return shim + out;
-}
+const HARDCODED_FILTER = {
+  domains: [
+    "pornhub.com",
+    "xvideos.com",
+    "xnxx.com",
+    "redtube.com",
+    "youporn.com",
+    "onlyfans.com",
+    "4chan.org"
+  ],
+  keywords: [
+    "nsfw",
+    "porn",
+    "xxx",
+    "hentai",
+    "gore"
+  ]
+};
 
 async function firestoreListDocs(collectionName) {
   try {
@@ -234,8 +79,8 @@ async function firestoreListDocs(collectionName) {
 }
 
 async function fetchFilterRulesFromFirestore() {
-  const blockedDomains = [];
-  const blockedKeywords = [];
+  const blockedDomains = [...HARDCODED_FILTER.domains];
+  const blockedKeywords = [...HARDCODED_FILTER.keywords];
   const docs = await firestoreListDocs(FILTER_COLLECTION);
 
   for (const docItem of docs) {
@@ -270,35 +115,6 @@ async function fetchFilterRulesFromFirestore() {
   };
 }
 
-function getFilterBlockReason(urlObj, rawText, filterRules) {
-  const host = (urlObj?.hostname || "").toLowerCase();
-  const haystack = `${urlObj?.toString() || ""} ${rawText || ""}`.toLowerCase();
-
-  for (const rawDomain of filterRules.domains) {
-    const cleanDomain = rawDomain
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .split("/")[0]
-      .trim();
-    if (!cleanDomain) continue;
-    if (
-      host === cleanDomain ||
-      host.endsWith("." + cleanDomain) ||
-      haystack.includes(cleanDomain)
-    ) {
-      return `Blocked by Firestore filter (domain: ${cleanDomain}).`;
-    }
-  }
-
-  for (const kw of filterRules.keywords) {
-    if (kw && haystack.includes(kw)) {
-      return `Blocked by Firestore filter (term: ${kw}).`;
-    }
-  }
-
-  return null;
-}
-
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -317,125 +133,20 @@ export default {
       });
     }
 
-    if (url.pathname === PROXY_PREFIX || url.pathname.startsWith(PROXY_PREFIX + "/")) {
-      const targetUrl = decodeTargetFromRequest(url);
-      if (!targetUrl) {
-        return new Response("Missing or invalid target URL.", { status: 400 });
-      }
-
-      const filterRules = await fetchFilterRulesFromFirestore();
-      const reason = getFilterBlockReason(targetUrl, url.search, filterRules);
-      if (reason) {
-        return new Response(reason, {
-          status: 403,
-          headers: { "Content-Type": "text/plain; charset=utf-8" }
-        });
-      }
-
-      return handleProxyFetch(request, targetUrl);
+    if (url.pathname === "/api/filter") {
+      const rules = await fetchFilterRulesFromFirestore();
+      return new Response(JSON.stringify(rules), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Access-Control-Allow-Origin": "*"
+        }
+      });
     }
 
     return new Response("Not found", { status: 404 });
   }
 };
-
-async function handleProxyFetch(request, targetUrl) {
-  const reqHeaders = new Headers();
-  const passHeaders = ["accept", "accept-language", "range", "if-none-match", "if-modified-since"];
-  for (const h of passHeaders) {
-    const val = request.headers.get(h);
-    if (val) reqHeaders.set(h, val);
-  }
-
-  reqHeaders.set("Host", targetUrl.host);
-  reqHeaders.set("Referer", targetUrl.origin + "/");
-  reqHeaders.set(
-    "User-Agent",
-    request.headers.get("User-Agent") ||
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-  );
-
-  let upstreamRes;
-  try {
-    upstreamRes = await fetch(targetUrl.toString(), {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers: reqHeaders,
-      redirect: "manual"
-    });
-  } catch (err) {
-    return new Response("Upstream fetch error: " + err.message, { status: 502 });
-  }
-
-  if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
-    const loc = upstreamRes.headers.get("Location");
-    if (loc) {
-      try {
-        const nextUrl = new URL(loc, targetUrl);
-        return new Response(null, {
-          status: upstreamRes.status,
-          headers: {
-            Location: `${PROXY_PREFIX}?target=${encodeTargetParam(nextUrl)}`
-          }
-        });
-      } catch {
-        return new Response("Invalid redirect.", { status: 400 });
-      }
-    }
-  }
-
-  const resHeaders = new Headers();
-  const keepHeaders = [
-    "content-type",
-    "content-length",
-    "content-range",
-    "accept-ranges",
-    "cache-control",
-    "etag",
-    "last-modified"
-  ];
-  for (const h of keepHeaders) {
-    const val = upstreamRes.headers.get(h);
-    if (val) resHeaders.set(h, val);
-  }
-
-  resHeaders.delete("content-security-policy");
-  resHeaders.delete("content-security-policy-report-only");
-  resHeaders.delete("x-frame-options");
-  resHeaders.delete("frame-options");
-  resHeaders.delete("cross-origin-resource-policy");
-  resHeaders.set("Access-Control-Allow-Origin", "*");
-
-  const finalCt = inferMimeType(targetUrl.pathname, upstreamRes.headers.get("Content-Type") || "");
-  resHeaders.set("Content-Type", finalCt);
-
-  if (finalCt.toLowerCase().includes("text/html")) {
-    const rawHtml = await upstreamRes.text();
-    const rewritten = rewriteHtml(rawHtml, targetUrl);
-    resHeaders.delete("Content-Length");
-    return new Response(rewritten, {
-      status: upstreamRes.status,
-      statusText: upstreamRes.statusText,
-      headers: resHeaders
-    });
-  }
-
-  if (finalCt.toLowerCase().includes("text/css")) {
-    const rawCss = await upstreamRes.text();
-    const rewrittenCss = rewriteCssUrls(rawCss, targetUrl);
-    resHeaders.delete("Content-Length");
-    return new Response(rewrittenCss, {
-      status: upstreamRes.status,
-      statusText: upstreamRes.statusText,
-      headers: resHeaders
-    });
-  }
-
-  return new Response(upstreamRes.body, {
-    status: upstreamRes.status,
-    statusText: upstreamRes.statusText,
-    headers: resHeaders
-  });
-}
 
 function getPortalHTML(clientIp) {
   const booksJson = JSON.stringify([
@@ -617,8 +328,8 @@ function getPortalHTML(clientIp) {
     '      <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>',
     '      <button id="barReloadBtn" class="nav-btn" type="button">Reload</button>',
     '      <form id="addressForm" style="display:flex;flex:1 1 260px;gap:0.4rem;margin:0">',
-    '        <input id="addressBarInput" type="text" placeholder="Enter URL or search query..." aria-label="Address bar" />',
-    '        <button class="nav-btn" type="submit">Go</button>',
+    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL..." aria-label="Search or enter URL" />',
+    '        <button class="nav-btn" type="submit">Search / Go</button>',
     "      </form>",
     '      <span id="accountPill">Guest</span>',
     "    </div>",
@@ -651,7 +362,7 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Terms &amp; Access</div>',
     "        <h2>Accept Terms to Continue</h2>",
-    "        <p>Use only permitted sites and follow all terms. Pick a bookmark or type a URL/search in the bar above to start.</p>",
+    "        <p>Filtered sites and search terms are blocked. Pick a bookmark or search/enter a URL in the bar above.</p>",
     '        <div class="gate-row">',
     '          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Open</button>',
     '          <button id="backToBibleFromTermsBtn" class="btn-secondary" type="button">Back to Bible</button>',
@@ -705,7 +416,7 @@ function getPortalHTML(clientIp) {
     '              <input id="newDomainInput" type="text" placeholder="e.g. badsite.com" required />',
     '              <button class="mini-btn" type="submit">Add Domain</button>',
     "            </form>",
-    '            <div style="font-size:12px;color:var(--muted);margin-top:0.65rem">Blocked Domains:</div>',
+    '            <div style="font-size:12px;color:var(--muted);margin-top:0.65rem">Active Blocked Domains:</div>',
     '            <div id="adminDomainsList" class="admin-list">Loading domains...</div>',
     "          </div>",
     '          <div class="admin-panel-box">',
@@ -737,6 +448,8 @@ function getPortalHTML(clientIp) {
     '    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";',
     "    const FIREBASE_CONFIG = " + JSON.stringify(FIREBASE_CONFIG) + ";",
     "    const CLIENT_IP = " + JSON.stringify(clientIp) + ";",
+    "    const HARDCODED_BOOKMARKS = " + JSON.stringify(HARDCODED_BOOKMARKS) + ";",
+    "    const HARDCODED_FILTER = " + JSON.stringify(HARDCODED_FILTER) + ";",
     '    const ADMIN_EMAIL = "REPLACE_WITH_YOUR_ADMIN_EMAIL";',
     "    let db = null;",
     "    let auth = null;",
@@ -783,8 +496,8 @@ function getPortalHTML(clientIp) {
     '    const bmOrderInput = document.getElementById("bmOrderInput");',
     '    const adminBookmarksList = document.getElementById("adminBookmarksList");',
     "    let pendingCode = '';",
-    "    let loadedBookmarks = [];",
-    "    let activeFilter = { domains: [], keywords: [] };",
+    "    let loadedBookmarks = [...HARDCODED_BOOKMARKS];",
+    "    let activeFilter = { domains: [...HARDCODED_FILTER.domains], keywords: [...HARDCODED_FILTER.keywords] };",
     "    function docKeyFromEmail(email) {",
     "      return String(email || '').trim().toLowerCase().replace(/[^a-z0-9._@-]/g, '_');",
     "    }",
@@ -813,56 +526,59 @@ function getPortalHTML(clientIp) {
     "      } catch {}",
     "      return false;",
     "    }",
+    "    function renderBookmarksBar(list) {",
+    "      bookmarksContainer.innerHTML = '';",
+    "      list.forEach((bm) => {",
+    "        const btn = document.createElement('button');",
+    "        btn.type = 'button';",
+    "        btn.className = 'bm-btn';",
+    "        btn.textContent = bm.title;",
+    "        btn.addEventListener('click', () => {",
+    "          if (typeof window.openPortalUrl === 'function') window.openPortalUrl(bm.url);",
+    "        });",
+    "        bookmarksContainer.appendChild(btn);",
+    "      });",
+    "    }",
     "    async function syncBookmarks() {",
-    "      if (!db) return;",
-    "      try {",
-    "        const snap = await getDocs(collection(db, '" + BOOKMARKS_COLLECTION + "'));",
-    "        const list = [];",
-    "        snap.forEach((d) => {",
-    "          const data = d.data() || {};",
-    "          if (data.url) {",
-    "            list.push({ id: d.id, title: data.title || data.url, url: data.url, order: Number(data.order ?? 999) });",
-    "          }",
-    "        });",
-    "        list.sort((a, b) => a.order - b.order);",
-    "        loadedBookmarks = list;",
-    "        bookmarksContainer.innerHTML = '';",
-    "        if (!list.length) {",
-    '          bookmarksContainer.textContent = "No bookmarks in Firestore yet.";',
-    "          return;",
-    "        }",
-    "        list.forEach((bm) => {",
-    "          const btn = document.createElement('button');",
-    "          btn.type = 'button';",
-    "          btn.className = 'bm-btn';",
-    "          btn.textContent = bm.title;",
-    "          btn.addEventListener('click', () => {",
-    "            if (typeof window.openPortalUrl === 'function') window.openPortalUrl(bm.url);",
+    "      const mergedMap = new Map();",
+    "      HARDCODED_BOOKMARKS.forEach((bm) => mergedMap.set(bm.url, bm));",
+    "      if (db) {",
+    "        try {",
+    "          const snap = await getDocs(collection(db, '" + BOOKMARKS_COLLECTION + "'));",
+    "          snap.forEach((d) => {",
+    "            const data = d.data() || {};",
+    "            if (data.url) {",
+    "              mergedMap.set(data.url, { id: d.id, title: data.title || data.url, url: data.url, order: Number(data.order ?? 999) });",
+    "            }",
     "          });",
-    "          bookmarksContainer.appendChild(btn);",
-    "        });",
-    "      } catch {",
-    '        bookmarksContainer.textContent = "Could not load bookmarks.";',
+    "        } catch {}",
     "      }",
+    "      const list = Array.from(mergedMap.values()).sort((a, b) => a.order - b.order);",
+    "      loadedBookmarks = list;",
+    "      renderBookmarksBar(list);",
     "    }",
     "    async function syncFilter() {",
-    "      const domains = [];",
-    "      const keywords = [];",
-    "      if (!db) return { domains, keywords };",
-    "      try {",
-    "        const snap = await getDocs(collection(db, '" + FILTER_COLLECTION + "'));",
-    "        snap.forEach((d) => {",
-    "          const data = d.data() || {};",
-    "          if (Array.isArray(data.domains)) data.domains.forEach((x) => x && domains.push(String(x).toLowerCase()));",
-    "          if (Array.isArray(data.keywords)) data.keywords.forEach((x) => x && keywords.push(String(x).toLowerCase()));",
-    "          if (data.value) {",
-    "            const t = String(data.type || '').toLowerCase();",
-    "            if (t === 'keyword' || t === 'query') keywords.push(String(data.value).toLowerCase());",
-    "            else { domains.push(String(data.value).toLowerCase()); keywords.push(String(data.value).toLowerCase()); }",
-    "          }",
-    "        });",
-    "      } catch {}",
-    "      return { domains, keywords };",
+    "      const domains = [...HARDCODED_FILTER.domains];",
+    "      const keywords = [...HARDCODED_FILTER.keywords];",
+    "      if (db) {",
+    "        try {",
+    "          const snap = await getDocs(collection(db, '" + FILTER_COLLECTION + "'));",
+    "          snap.forEach((d) => {",
+    "            const data = d.data() || {};",
+    "            if (Array.isArray(data.domains)) data.domains.forEach((x) => x && domains.push(String(x).toLowerCase()));",
+    "            if (Array.isArray(data.keywords)) data.keywords.forEach((x) => x && keywords.push(String(x).toLowerCase()));",
+    "            if (data.value) {",
+    "              const t = String(data.type || '').toLowerCase();",
+    "              if (t === 'keyword' || t === 'query') keywords.push(String(data.value).toLowerCase());",
+    "              else { domains.push(String(data.value).toLowerCase()); keywords.push(String(data.value).toLowerCase()); }",
+    "            }",
+    "          });",
+    "        } catch {}",
+    "      }",
+    "      return {",
+    "        domains: [...new Set(domains.map((x) => x.trim().toLowerCase()).filter(Boolean))],",
+    "        keywords: [...new Set(keywords.map((x) => x.trim().toLowerCase()).filter(Boolean))]",
+    "      };",
     "    }",
     "    window.isBlockedByFilter = function(text) {",
     "      const q = String(text || '').trim().toLowerCase();",
@@ -950,26 +666,21 @@ function getPortalHTML(clientIp) {
     "      }",
     "      activeFilter = await syncFilter();",
     "      adminDomainsList.innerHTML = '';",
-    "      if (!activeFilter.domains.length) {",
-    '        adminDomainsList.textContent = "No blocked domains.";',
-    "      } else {",
-    "        activeFilter.domains.forEach((dom) => {",
-    "          const row = document.createElement('div');",
-    "          row.className = 'admin-item';",
-    "          row.textContent = dom;",
-    "          adminDomainsList.appendChild(row);",
-    "        });",
-    "      }",
+    "      activeFilter.domains.forEach((dom) => {",
+    "        const row = document.createElement('div');",
+    "        row.className = 'admin-item';",
+    "        row.textContent = dom;",
+    "        adminDomainsList.appendChild(row);",
+    "      });",
     "      await syncBookmarks();",
     "      adminBookmarksList.innerHTML = '';",
-    "      if (!loadedBookmarks.length) {",
-    '        adminBookmarksList.textContent = "No bookmarks.";',
-    "      } else {",
-    "        loadedBookmarks.forEach((bm) => {",
-    "          const row = document.createElement('div');",
-    "          row.className = 'admin-item';",
-    "          const span = document.createElement('span');",
-    "          span.textContent = `${bm.title} -> ${bm.url}`;",
+    "      loadedBookmarks.forEach((bm) => {",
+    "        const row = document.createElement('div');",
+    "        row.className = 'admin-item';",
+    "        const span = document.createElement('span');",
+    "        span.textContent = `${bm.title} -> ${bm.url}`;",
+    "        row.append(span);",
+    "        if (!String(bm.id || '').startsWith('hc_')) {",
     "          const btn = document.createElement('button');",
     "          btn.type = 'button';",
     "          btn.className = 'mini-btn danger-btn';",
@@ -979,10 +690,10 @@ function getPortalHTML(clientIp) {
     "            adminStatusMsg.textContent = 'Deleted bookmark: ' + bm.title;",
     "            await refreshAdminLists();",
     "          });",
-    "          row.append(span, btn);",
-    "          adminBookmarksList.appendChild(row);",
-    "        });",
-    "      }",
+    "          row.append(btn);",
+    "        }",
+    "        adminBookmarksList.appendChild(row);",
+    "      });",
     "    }",
     "    async function openAdminFlow() {",
     "      readerView.classList.add('hidden');",
@@ -1206,14 +917,14 @@ function getPortalHTML(clientIp) {
     '      const passageTitle = document.getElementById("passageTitle");',
     "      const historyStack = [];",
     "      let historyPos = -1;",
-    "      function buildProxyUrl(rawInput) {",
+    "      function resolveSearchOrUrl(rawInput) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return '';",
-    "        const looksLikeDomain = /^(https?:\\/\\/)?[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(trimmed);",
-    "        const dest = looksLikeDomain",
-    "          ? (/^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed)",
-    "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
-    "        return '" + PROXY_PREFIX + "?target=' + encodeURIComponent(dest);",
+    "        const looksLikeUrl = /^(https?:\\/\\/)?[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(trimmed) && !/\\s/.test(trimmed);",
+    "        if (looksLikeUrl) {",
+    "          return /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed;",
+    "        }",
+    "        return 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
     "      }",
     "      function navigateTo(rawInput, record) {",
     "        const trimmed = String(rawInput || '').trim();",
@@ -1222,8 +933,12 @@ function getPortalHTML(clientIp) {
     '          alert("Blocked by filter.");',
     "          return;",
     "        }",
-    "        const proxied = trimmed.startsWith('" + PROXY_PREFIX + "?target=') ? trimmed : buildProxyUrl(trimmed);",
-    "        if (!proxied) return;",
+    "        const finalUrl = resolveSearchOrUrl(trimmed);",
+    "        if (!finalUrl) return;",
+    "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(finalUrl)) {",
+    '          alert("Blocked by filter.");',
+    "          return;",
+    "        }",
     '        signUpBox.classList.remove("active");',
     '        termsBox.classList.remove("active");',
     '        adminLoginBox.classList.remove("active");',
@@ -1231,13 +946,13 @@ function getPortalHTML(clientIp) {
     '        frameStage.classList.add("active");',
     "        addressBarInput.value = trimmed;",
     "        if (record !== false) {",
-    "          if (historyStack[historyPos] !== proxied) {",
+    "          if (historyStack[historyPos] !== finalUrl) {",
     "            historyStack.splice(historyPos + 1);",
-    "            historyStack.push(proxied);",
+    "            historyStack.push(finalUrl);",
     "            historyPos = historyStack.length - 1;",
     "          }",
     "        }",
-    "        targetFrame.src = proxied;",
+    "        targetFrame.src = finalUrl;",
     "      }",
     "      window.openPortalUrl = function(u) { navigateTo(u, true); };",
     '      addressForm.addEventListener("submit", function(e) {',
