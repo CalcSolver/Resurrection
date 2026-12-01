@@ -170,7 +170,7 @@ function toProxiedHref(rawUrl, currentTargetUrl, allowedHosts) {
 function rewriteHtml(html, currentTargetUrl, allowedHosts) {
   let out = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
   out = out.replace(
-    /(\s(?:href|src|action|data-src)=)(["'])([^"']*)(\2)/gi,
+    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
     (match, prefix, quote, val, endQuote) => {
       const mapped = toProxiedHref(val, currentTargetUrl, allowedHosts);
       return `${prefix}${quote}${mapped}${endQuote}`;
@@ -202,10 +202,24 @@ function rewriteHtml(html, currentTargetUrl, allowedHosts) {
     "      return u;",
     "    }catch(e){ return u; }",
     "  }",
+    "  function wrapMediaSrc(proto){",
+    "    if(!proto) return;",
+    "    const desc = Object.getOwnPropertyDescriptor(proto, 'src');",
+    "    if(desc && desc.set){",
+    "      Object.defineProperty(proto, 'src', {",
+    "        configurable: true,",
+    "        enumerable: desc.enumerable,",
+    "        get: desc.get,",
+    "        set: function(val){ return desc.set.call(this, mapToProxy(val)); }",
+    "      });",
+    "    }",
+    "  }",
+    "  if(window.HTMLMediaElement) wrapMediaSrc(window.HTMLMediaElement.prototype);",
+    "  if(window.HTMLSourceElement) wrapMediaSrc(window.HTMLSourceElement.prototype);",
     "  const origSetAttr = Element.prototype.setAttribute;",
     "  Element.prototype.setAttribute = function(name, val){",
     "    const low = String(name).toLowerCase();",
-    "    if(low === 'src' || low === 'href'){",
+    "    if(low === 'src' || low === 'href' || low === 'poster'){",
     "      const m = mapToProxy(val);",
     "      return origSetAttr.call(this, name, m);",
     "    }",
@@ -322,6 +336,7 @@ async function handleProxyFetch(request, targetUrl, allowedHosts) {
   resHeaders.delete("Content-Security-Policy-Report-Only");
   resHeaders.delete("X-Frame-Options");
   resHeaders.delete("Frame-Options");
+  resHeaders.delete("Cross-Origin-Resource-Policy");
   resHeaders.set("Access-Control-Allow-Origin", "*");
 
   const contentType = upstreamRes.headers.get("Content-Type") || "";
