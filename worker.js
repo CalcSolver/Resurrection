@@ -1,3 +1,4 @@
+const ROUTE_PATH = "/route";
 const BOOKMARKS_COLLECTION = "bookmarks";
 const FILTER_COLLECTION = "filter";
 
@@ -62,14 +63,164 @@ const HARDCODED_FILTER = {
   ]
 };
 
+function parseTargetUrl(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : "https://" + trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (!/^https?:$/i.test(parsed.protocol) || !parsed.hostname) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function rerouteUrl(rawRef, baseUrl) {
+  if (!rawRef || typeof rawRef !== "string") return rawRef;
+  const trimmed = rawRef.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("javascript:") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("mailto:") ||
+    trimmed.startsWith(`${ROUTE_PATH}?`)
+  ) {
+    return rawRef;
+  }
+  try {
+    const resolved = new URL(trimmed, baseUrl);
+    if (!/^https?:$/i.test(resolved.protocol)) return rawRef;
+    return `${ROUTE_PATH}?url=${encodeURIComponent(resolved.toString())}`;
+  } catch {
+    return rawRef;
+  }
+}
+
+function rewriteCss(css, baseUrl) {
+  return String(css || "").replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (_, q, inner) => {
+    return `url(${q}${rerouteUrl(inner, baseUrl)}${q})`;
+  });
+}
+
+function rewriteHtml(html, baseUrl) {
+  let out = String(html || "").replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
+
+  out = out.replace(
+    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
+    (_, prefix, quote, val, endQuote) => `${prefix}${quote}${rerouteUrl(val, baseUrl)}${endQuote}`
+  );
+
+  out = out.replace(/(\ssrcset=)(["'])([^"']*)(\2)/gi, (_, prefix, quote, val, endQuote) => {
+    const mapped = val
+      .split(",")
+      .map((item) => {
+        const parts = item.trim().split(/\s+/);
+        if (!parts[0]) return item;
+        parts[0] = rerouteUrl(parts[0], baseUrl);
+        return parts.join(" ");
+      })
+      .join(", ");
+    return `${prefix}${quote}${mapped}${endQuote}`;
+  });
+
+  out = out.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (full, cssBody) => {
+    const open = full.slice(0, full.indexOf(">") + 1);
+    return `${open}${rewriteCss(cssBody, baseUrl)}</style>`;
+  });
+
+  const routerHook = [
+    "<script>",
+    "(function(){",
+    "  const BASE = " + JSON.stringify(baseUrl.toString()) + ";",
+    "  const PREFIX = " + JSON.stringify(ROUTE_PATH + "?url=") + ";",
+    "  function toRoute(u){",
+    "    if(!u || typeof u !== 'string') return u;",
+    "    const t = u.trim();",
+    "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:') || t.startsWith('mailto:')) return u;",
+    "    if(t.startsWith(PREFIX)) return t;",
+    "    try{",
+    "      const p = new URL(t, BASE);",
+    "      if(p.origin === window.location.origin && p.pathname === '" + ROUTE_PATH + "') return u;",
+    "      if(!/^https?:$/i.test(p.protocol)) return u;",
+    "      return PREFIX + encodeURIComponent(p.toString());",
+    "    }catch(e){ return u; }",
+    "  }",
+    "  if(typeof window.fetch === 'function'){",
+    "    const origFetch = window.fetch.bind(window);",
+    "    window.fetch = function(input, init){",
+    "      try{",
+    "        if(typeof input === 'string') return origFetch(toRoute(input), init);",
+    "        if(input && typeof input.url === 'string'){",
+    "          const next = toRoute(input.url);",
+    "          if(next !== input.url) return origFetch(new Request(next, input), init);",
+    "        }",
+    "      }catch(e){}",
+    "      return origFetch(input, init);",
+    "    };",
+    "  }",
+    "  if(window.XMLHttpRequest && window.XMLHttpRequest.prototype){",
+    "    const origOpen = window.XMLHttpRequest.prototype.open;",
+    "    window.XMLHttpRequest.prototype.open = function(method, url){",
+    "      const args = Array.prototype.slice.call(arguments);",
+    "      if(typeof args[1] === 'string') args[1] = toRoute(args[1]);",
+    "      return origOpen.apply(this, args);",
+    "    };",
+    "  }",
+    "  const origSetAttr = Element.prototype.setAttribute;",
+    "  Element.prototype.setAttribute = function(name, val){",
+    "    const k = String(name || '').toLowerCase();",
+    "    if(k === 'src' || k === 'href' || k === 'poster' || k === 'action' || k === 'data-src'){",
+    "      return origSetAttr.call(this, name, toRoute(val));",
+    "    }",
+    "    return origSetAttr.apply(this, arguments);",
+    "  };",
+    "  document.addEventListener('click', function(e){",
+    "    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;",
+    "    if(!a) return;",
+    "    const raw = a.getAttribute('href');",
+    "    const next = toRoute(raw);",
+    "    if(next && next !== raw && next.startsWith(PREFIX)){",
+    "      e.preventDefault();",
+    "      window.location.href = next;",
+    "    }",
+    "  }, true);",
+    "})();",
+    "</" + "script>"
+  ].join("");
+
+  if (/<head[^>]*>/i.test(out)) {
+    return out.replace(/<head[^>]*>/i, (m) => m + routerHook);
+  }
+  return routerHook + out;
+}
+
+function fixContentType(pathname, upstreamCt) {
+  const cleanCt = (upstreamCt || "").split(";")[0].trim().toLowerCase();
+  const ext = ((pathname || "").toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || "";
+  if ((ext === "js" || ext === "mjs") && (!cleanCt || cleanCt === "text/plain" || cleanCt === "application/octet-stream")) {
+    return "application/javascript; charset=utf-8";
+  }
+  if (ext === "css" && (!cleanCt || cleanCt === "text/plain")) {
+    return "text/css; charset=utf-8";
+  }
+  if (ext === "wasm" && (!cleanCt || cleanCt === "application/octet-stream")) {
+    return "application/wasm";
+  }
+  return upstreamCt || "application/octet-stream";
+}
+
 async function firestoreListDocs(collectionName) {
   try {
-    const listUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
       FIREBASE_CONFIG.projectId
     )}/databases/(default)/documents/${encodeURIComponent(
       collectionName
     )}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
-    const res = await fetch(listUrl);
+    const res = await fetch(url);
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.documents) ? data.documents : [];
@@ -78,41 +229,136 @@ async function firestoreListDocs(collectionName) {
   }
 }
 
-async function fetchFilterRulesFromFirestore() {
-  const blockedDomains = [...HARDCODED_FILTER.domains];
-  const blockedKeywords = [...HARDCODED_FILTER.keywords];
+async function fetchFilterRules() {
+  const domains = [...HARDCODED_FILTER.domains];
+  const keywords = [...HARDCODED_FILTER.keywords];
   const docs = await firestoreListDocs(FILTER_COLLECTION);
 
-  for (const docItem of docs) {
-    const f = docItem.fields || {};
+  for (const d of docs) {
+    const f = d.fields || {};
     if (Array.isArray(f.domains?.arrayValue?.values)) {
-      f.domains.arrayValue.values.forEach((v) => {
-        if (v.stringValue) blockedDomains.push(v.stringValue.trim().toLowerCase());
-      });
+      f.domains.arrayValue.values.forEach((v) => v.stringValue && domains.push(v.stringValue.trim().toLowerCase()));
     }
     if (Array.isArray(f.keywords?.arrayValue?.values)) {
-      f.keywords.arrayValue.values.forEach((v) => {
-        if (v.stringValue) blockedKeywords.push(v.stringValue.trim().toLowerCase());
-      });
+      f.keywords.arrayValue.values.forEach((v) => v.stringValue && keywords.push(v.stringValue.trim().toLowerCase()));
     }
-    const typeVal = (f.type?.stringValue || "").toLowerCase();
-    const valStr = (f.value?.stringValue || "").trim().toLowerCase();
-    if (valStr) {
-      if (typeVal === "keyword" || typeVal === "query" || typeVal === "search") {
-        blockedKeywords.push(valStr);
-      } else if (typeVal === "domain" || typeVal === "website" || typeVal === "url") {
-        blockedDomains.push(valStr);
-      } else {
-        blockedDomains.push(valStr);
-        blockedKeywords.push(valStr);
+    const val = (f.value?.stringValue || "").trim().toLowerCase();
+    const type = (f.type?.stringValue || "").toLowerCase();
+    if (val) {
+      if (type === "keyword" || type === "query" || type === "search") keywords.push(val);
+      else if (type === "domain" || type === "website" || type === "url") domains.push(val);
+      else {
+        domains.push(val);
+        keywords.push(val);
       }
     }
   }
 
   return {
-    domains: [...new Set(blockedDomains.filter(Boolean))],
-    keywords: [...new Set(blockedKeywords.filter(Boolean))]
+    domains: [...new Set(domains.filter(Boolean))],
+    keywords: [...new Set(keywords.filter(Boolean))]
   };
+}
+
+function checkBlocked(targetUrl, rawInput, rules) {
+  const host = (targetUrl?.hostname || "").toLowerCase();
+  const hay = `${targetUrl?.toString() || ""} ${rawInput || ""}`.toLowerCase();
+
+  for (const rawDom of rules.domains) {
+    const dom = rawDom.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0].trim();
+    if (!dom) continue;
+    if (host === dom || host.endsWith("." + dom) || hay.includes(dom)) {
+      return `Blocked by filter (domain: ${dom}).`;
+    }
+  }
+
+  for (const kw of rules.keywords) {
+    if (kw && hay.includes(kw)) {
+      return `Blocked by filter (keyword: ${kw}).`;
+    }
+  }
+
+  return null;
+}
+
+async function rerouteRequest(request, targetUrl) {
+  const headers = new Headers();
+  for (const name of ["accept", "accept-language", "range", "if-none-match", "if-modified-since"]) {
+    const v = request.headers.get(name);
+    if (v) headers.set(name, v);
+  }
+  headers.set("Host", targetUrl.host);
+  headers.set("Referer", targetUrl.origin + "/");
+  headers.set(
+    "User-Agent",
+    request.headers.get("User-Agent") ||
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  );
+
+  let upstream;
+  try {
+    upstream = await fetch(targetUrl.toString(), {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers,
+      redirect: "manual"
+    });
+  } catch (err) {
+    return new Response("Reroute error: " + err.message, { status: 502 });
+  }
+
+  if (upstream.status >= 300 && upstream.status < 400) {
+    const loc = upstream.headers.get("Location");
+    if (loc) {
+      const next = new URL(loc, targetUrl);
+      return new Response(null, {
+        status: upstream.status,
+        headers: {
+          Location: `${ROUTE_PATH}?url=${encodeURIComponent(next.toString())}`
+        }
+      });
+    }
+  }
+
+  const outHeaders = new Headers();
+  for (const name of ["content-length", "content-range", "accept-ranges", "cache-control", "etag", "last-modified"]) {
+    const v = upstream.headers.get(name);
+    if (v) outHeaders.set(name, v);
+  }
+  outHeaders.delete("content-security-policy");
+  outHeaders.delete("content-security-policy-report-only");
+  outHeaders.delete("x-frame-options");
+  outHeaders.delete("frame-options");
+  outHeaders.delete("cross-origin-resource-policy");
+  outHeaders.set("Access-Control-Allow-Origin", "*");
+
+  const contentType = fixContentType(targetUrl.pathname, upstream.headers.get("Content-Type") || "");
+  outHeaders.set("Content-Type", contentType);
+
+  if (contentType.toLowerCase().includes("text/html")) {
+    const html = await upstream.text();
+    outHeaders.delete("Content-Length");
+    return new Response(rewriteHtml(html, targetUrl), {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: outHeaders
+    });
+  }
+
+  if (contentType.toLowerCase().includes("text/css")) {
+    const css = await upstream.text();
+    outHeaders.delete("Content-Length");
+    return new Response(rewriteCss(css, targetUrl), {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: outHeaders
+    });
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: outHeaders
+  });
 }
 
 export default {
@@ -133,15 +379,20 @@ export default {
       });
     }
 
-    if (url.pathname === "/api/filter") {
-      const rules = await fetchFilterRulesFromFirestore();
-      return new Response(JSON.stringify(rules), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Access-Control-Allow-Origin": "*"
-        }
-      });
+    if (url.pathname === ROUTE_PATH) {
+      const targetUrl = parseTargetUrl(url.searchParams.get("url") || url.searchParams.get("target") || "");
+      if (!targetUrl) {
+        return new Response("Invalid target URL.", { status: 400 });
+      }
+      const rules = await fetchFilterRules();
+      const blocked = checkBlocked(targetUrl, url.search, rules);
+      if (blocked) {
+        return new Response(blocked, {
+          status: 403,
+          headers: { "Content-Type": "text/plain; charset=utf-8" }
+        });
+      }
+      return rerouteRequest(request, targetUrl);
     }
 
     return new Response("Not found", { status: 404 });
@@ -274,9 +525,9 @@ function getPortalHTML(clientIp) {
     "    .gate-row { display: flex; gap: 0.6rem; flex-direction: column; }",
     "    .btn-primary { background: var(--accent); color: #0c0e13; border-color: var(--accent); }",
     "    .btn-secondary { background: transparent; color: var(--muted); border-color: var(--border); }",
-    "    #frameStage { display: none; flex: 1; width: 100%; height: 100%; }",
-    "    #frameStage.active { display: block; }",
-    "    #targetFrame { width: 100%; height: 100%; border: none; background: #ffffff; }",
+    "    #routeStage { display: none; flex: 1; width: 100%; height: 100%; }",
+    "    #routeStage.active { display: block; }",
+    "    #routeFrame { width: 100%; height: 100%; border: none; background: #ffffff; }",
     "    #dock { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); z-index: 2147483647; display: flex; gap: 8px; flex-wrap: wrap; }",
     "    .dock-btn { min-height: 40px; padding: 0.45rem 0.9rem; border-radius: 999px; background: rgba(20, 24, 33, 0.94); border: 1px solid var(--accent); color: var(--accent); font-size: 13px; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }",
     "    .err-msg { color: var(--danger); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.4rem; }",
@@ -322,14 +573,14 @@ function getPortalHTML(clientIp) {
     '      <div id="versesContainer">Loading scripture...</div>',
     "    </main>",
     "  </div>",
-    '  <div id="portalView" aria-label="Resurrection Browser">',
+    '  <div id="portalView" aria-label="Resurrection Traffic Rerouter">',
     '    <div id="browserBar">',
     '      <button id="backBtn" class="nav-btn" type="button">&larr;</button>',
     '      <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>',
     '      <button id="barReloadBtn" class="nav-btn" type="button">Reload</button>',
     '      <form id="addressForm" style="display:flex;flex:1 1 260px;gap:0.4rem;margin:0">',
-    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL..." aria-label="Search or enter URL" />',
-    '        <button class="nav-btn" type="submit">Search / Go</button>',
+    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL to reroute..." aria-label="Search or enter URL" />',
+    '        <button class="nav-btn" type="submit">Route</button>',
     "      </form>",
     '      <span id="accountPill">Guest</span>',
     "    </div>",
@@ -341,7 +592,7 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Account Sign Up</div>',
     "        <h2>Create Your Account</h2>",
-    "        <p>Enter your name, email address, and verification code to unlock the browser.</p>",
+    "        <p>Enter your name, email address, and verification code to unlock rerouted browsing.</p>",
     '        <form id="signUpForm" class="gate-stack">',
     '          <input id="accNameInput" type="text" maxlength="60" placeholder="Your Name" required />',
     '          <input id="accEmailInput" type="email" maxlength="120" placeholder="Your Email" required />',
@@ -362,9 +613,9 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Terms &amp; Access</div>',
     "        <h2>Accept Terms to Continue</h2>",
-    "        <p>Filtered sites and search terms are blocked. Pick a bookmark or search/enter a URL in the bar above.</p>",
+    "        <p>Filtered domains and keywords are blocked. Allowed traffic is rerouted through your Worker.</p>",
     '        <div class="gate-row">',
-    '          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Open</button>',
+    '          <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Route</button>',
     '          <button id="backToBibleFromTermsBtn" class="btn-secondary" type="button">Back to Bible</button>',
     "        </div>",
     "      </div>",
@@ -433,8 +684,8 @@ function getPortalHTML(clientIp) {
     "        </div>",
     "      </div>",
     "    </div>",
-    '    <div id="frameStage">',
-    '      <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad" allowfullscreen></iframe>',
+    '    <div id="routeStage">',
+    '      <iframe id="routeFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad" allowfullscreen></iframe>',
     "    </div>",
     '    <div id="dock">',
     '      <button id="dockBibleBtn" class="dock-btn" type="button">Bible</button>',
@@ -465,8 +716,8 @@ function getPortalHTML(clientIp) {
     '    const termsBox = document.getElementById("termsBox");',
     '    const adminLoginBox = document.getElementById("adminLoginBox");',
     '    const adminDashboardBox = document.getElementById("adminDashboardBox");',
-    '    const frameStage = document.getElementById("frameStage");',
-    '    const targetFrame = document.getElementById("targetFrame");',
+    '    const routeStage = document.getElementById("routeStage");',
+    '    const routeFrame = document.getElementById("routeFrame");',
     '    const signUpForm = document.getElementById("signUpForm");',
     '    const accNameInput = document.getElementById("accNameInput");',
     '    const accEmailInput = document.getElementById("accEmailInput");',
@@ -700,8 +951,8 @@ function getPortalHTML(clientIp) {
     "      portalView.classList.add('active');",
     "      signUpBox.classList.remove('active');",
     "      termsBox.classList.remove('active');",
-    "      frameStage.classList.remove('active');",
-    "      targetFrame.src = '';",
+    "      routeStage.classList.remove('active');",
+    "      routeFrame.src = '';",
     "      adminLoginErr.textContent = '';",
     "      adminStatusMsg.textContent = '';",
     "      if (isCurrentUserAdmin()) {",
@@ -809,8 +1060,8 @@ function getPortalHTML(clientIp) {
     "      termsBox.classList.remove('active');",
     "      adminLoginBox.classList.remove('active');",
     "      adminDashboardBox.classList.remove('active');",
-    "      frameStage.classList.remove('active');",
-    "      targetFrame.src = '';",
+    "      routeStage.classList.remove('active');",
+    "      routeFrame.src = '';",
     "      activeFilter = await syncFilter();",
     "      await syncBookmarks();",
     "      const savedEmail = localStorage.getItem('resurrection_email') || '';",
@@ -895,8 +1146,8 @@ function getPortalHTML(clientIp) {
     '      const termsBox = document.getElementById("termsBox");',
     '      const adminLoginBox = document.getElementById("adminLoginBox");',
     '      const adminDashboardBox = document.getElementById("adminDashboardBox");',
-    '      const frameStage = document.getElementById("frameStage");',
-    '      const targetFrame = document.getElementById("targetFrame");',
+    '      const routeStage = document.getElementById("routeStage");',
+    '      const routeFrame = document.getElementById("routeFrame");',
     '      const addressForm = document.getElementById("addressForm");',
     '      const addressBarInput = document.getElementById("addressBarInput");',
     '      const backBtn = document.getElementById("backBtn");',
@@ -917,25 +1168,25 @@ function getPortalHTML(clientIp) {
     '      const passageTitle = document.getElementById("passageTitle");',
     "      const historyStack = [];",
     "      let historyPos = -1;",
-    "      function resolveSearchOrUrl(rawInput) {",
+    "      function buildRouteUrl(rawInput) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return '';",
-    "        const looksLikeUrl = /^(https?:\\/\\/)?[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(trimmed) && !/\\s/.test(trimmed);",
-    "        if (looksLikeUrl) {",
-    "          return /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed;",
-    "        }",
-    "        return 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
+    "        const isUrl = /^(https?:\\/\\/)?[a-z0-9.-]+\\.[a-z]{2,}(\\/.*)?$/i.test(trimmed) && !/\\s/.test(trimmed);",
+    "        const dest = isUrl",
+    "          ? (/^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed)",
+    "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
+    "        return '" + ROUTE_PATH + "?url=' + encodeURIComponent(dest);",
     "      }",
-    "      function navigateTo(rawInput, record) {",
+    "      function routeTo(rawInput, record) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return;",
     "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(trimmed)) {",
     '          alert("Blocked by filter.");',
     "          return;",
     "        }",
-    "        const finalUrl = resolveSearchOrUrl(trimmed);",
-    "        if (!finalUrl) return;",
-    "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(finalUrl)) {",
+    "        const routed = trimmed.startsWith('" + ROUTE_PATH + "?url=') ? trimmed : buildRouteUrl(trimmed);",
+    "        if (!routed) return;",
+    "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(routed)) {",
     '          alert("Blocked by filter.");',
     "          return;",
     "        }",
@@ -943,43 +1194,43 @@ function getPortalHTML(clientIp) {
     '        termsBox.classList.remove("active");',
     '        adminLoginBox.classList.remove("active");',
     '        adminDashboardBox.classList.remove("active");',
-    '        frameStage.classList.add("active");',
+    '        routeStage.classList.add("active");',
     "        addressBarInput.value = trimmed;",
     "        if (record !== false) {",
-    "          if (historyStack[historyPos] !== finalUrl) {",
+    "          if (historyStack[historyPos] !== routed) {",
     "            historyStack.splice(historyPos + 1);",
-    "            historyStack.push(finalUrl);",
+    "            historyStack.push(routed);",
     "            historyPos = historyStack.length - 1;",
     "          }",
     "        }",
-    "        targetFrame.src = finalUrl;",
+    "        routeFrame.src = routed;",
     "      }",
-    "      window.openPortalUrl = function(u) { navigateTo(u, true); };",
+    "      window.openPortalUrl = function(u) { routeTo(u, true); };",
     '      addressForm.addEventListener("submit", function(e) {',
     "        e.preventDefault();",
-    "        navigateTo(addressBarInput.value, true);",
+    "        routeTo(addressBarInput.value, true);",
     "      });",
     '      backBtn.addEventListener("click", function() {',
-    "        if (historyPos > 0) { historyPos -= 1; navigateTo(historyStack[historyPos], false); }",
+    "        if (historyPos > 0) { historyPos -= 1; routeTo(historyStack[historyPos], false); }",
     "      });",
     '      forwardBtn.addEventListener("click", function() {',
-    "        if (historyPos < historyStack.length - 1) { historyPos += 1; navigateTo(historyStack[historyPos], false); }",
+    "        if (historyPos < historyStack.length - 1) { historyPos += 1; routeTo(historyStack[historyPos], false); }",
     "      });",
     '      barReloadBtn.addEventListener("click", function() {',
-    "        if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);",
+    "        if (historyStack[historyPos]) routeTo(historyStack[historyPos], false);",
     "      });",
     '      acceptTermsBtn.addEventListener("click", function() {',
     "        const firstBm = typeof window.getFirstBookmarkUrl === 'function' ? window.getFirstBookmarkUrl() : '';",
     "        if (firstBm) {",
-    "          navigateTo(firstBm, true);",
+    "          routeTo(firstBm, true);",
     "        } else {",
     '          termsBox.classList.remove("active");',
-    '          frameStage.classList.add("active");',
+    '          routeStage.classList.add("active");',
     "        }",
     "      });",
     "      function backToBible() {",
-    '        frameStage.classList.remove("active");',
-    '        targetFrame.src = "";',
+    '        routeStage.classList.remove("active");',
+    '        routeFrame.src = "";',
     '        termsBox.classList.remove("active");',
     '        signUpBox.classList.remove("active");',
     '        adminLoginBox.classList.remove("active");',
@@ -993,7 +1244,7 @@ function getPortalHTML(clientIp) {
     '      adminCloseBtn.addEventListener("click", backToBible);',
     '      dockBibleBtn.addEventListener("click", backToBible);',
     '      dockReloadBtn.addEventListener("click", function() {',
-    "        if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);",
+    "        if (historyStack[historyPos]) routeTo(historyStack[historyPos], false);",
     "      });",
     '      dockFullscreenBtn.addEventListener("click", async function() {',
     "        try {",
