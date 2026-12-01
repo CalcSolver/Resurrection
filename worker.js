@@ -1,4 +1,4 @@
-const ROUTE_PATH = "/route";
+const ROUTE_PATHS = ["/route", "/go"];
 const BOOKMARKS_COLLECTION = "bookmarks";
 const FILTER_COLLECTION = "filter";
 
@@ -11,6 +11,11 @@ const FIREBASE_CONFIG = {
   appId: "1:735863506276:ios:ded15b8acf2225f76e2671"
 };
 
+const ADMIN_EMAILS = [
+  "mrbeastalt@outlook.com.au",
+  "harrythesnacker@gmail.com"
+];
+
 const HARDCODED_BOOKMARKS = [
   {
     id: "hc_kesiwufunoru_pdf",
@@ -19,28 +24,40 @@ const HARDCODED_BOOKMARKS = [
     order: 1
   },
   {
+    id: "hc_kickmx",
+    title: "KickMX",
+    url: "https://kickmx.com/",
+    order: 2
+  },
+  {
     id: "hc_opus_2k",
     title: "Opus 2K",
     url: "https://genex.games/opus-2k",
-    order: 2
+    order: 3
+  },
+  {
+    id: "hc_larpgpt",
+    title: "LarpGPT",
+    url: "https://larpgpt.com/",
+    order: 4
   },
   {
     id: "hc_cork7",
     title: "Cork7",
     url: "https://cork7.com/",
-    order: 3
+    order: 5
   },
   {
     id: "hc_coolmathgames",
     title: "Coolmath Games",
     url: "https://www.coolmathgames.com/",
-    order: 4
+    order: 6
   },
   {
     id: "hc_jacksonhagen",
     title: "Jackson Hagen",
     url: "https://jacksonhagen.vercel.app",
-    order: 5
+    order: 7
   }
 ];
 
@@ -77,6 +94,10 @@ function parseTargetUrl(raw) {
   }
 }
 
+function makeRouteLink(targetHref) {
+  return `/route?url=${encodeURIComponent(targetHref)}`;
+}
+
 function rerouteUrl(rawRef, baseUrl) {
   if (!rawRef || typeof rawRef !== "string") return rawRef;
   const trimmed = rawRef.trim();
@@ -87,14 +108,15 @@ function rerouteUrl(rawRef, baseUrl) {
     trimmed.startsWith("data:") ||
     trimmed.startsWith("blob:") ||
     trimmed.startsWith("mailto:") ||
-    trimmed.startsWith(`${ROUTE_PATH}?`)
+    trimmed.startsWith("/route?") ||
+    trimmed.startsWith("/go?")
   ) {
     return rawRef;
   }
   try {
     const resolved = new URL(trimmed, baseUrl);
     if (!/^https?:$/i.test(resolved.protocol)) return rawRef;
-    return `${ROUTE_PATH}?url=${encodeURIComponent(resolved.toString())}`;
+    return makeRouteLink(resolved.toString());
   } catch {
     return rawRef;
   }
@@ -242,31 +264,19 @@ async function rerouteRequest(request, targetUrl) {
     upstream = await fetch(targetUrl.toString(), {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       headers,
-      redirect: "manual"
+      redirect: "follow"
     });
   } catch (err) {
-    return new Response("Reverse proxy fetch error: " + err.message, {
+    return new Response("Upstream fetch error: " + err.message, {
       status: 502,
-      headers: { "Access-Control-Allow-Origin": "*" }
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
     });
   }
 
-  if (upstream.status >= 300 && upstream.status < 400) {
-    const loc = upstream.headers.get("Location");
-    if (loc) {
-      const next = new URL(loc, targetUrl);
-      const followRes = await fetch(next.toString(), {
-        method: request.method === "HEAD" ? "HEAD" : "GET",
-        headers: {
-          "User-Agent": headers.get("User-Agent"),
-          "Accept": headers.get("Accept") || "*/*",
-          "Referer": next.origin + "/"
-        },
-        redirect: "follow"
-      });
-      upstream = followRes;
-      targetUrl = next;
-    }
+  if (upstream.url) {
+    try {
+      targetUrl = new URL(upstream.url);
+    } catch {}
   }
 
   const outHeaders = new Headers();
@@ -311,6 +321,21 @@ async function rerouteRequest(request, targetUrl) {
   });
 }
 
+function resolveTargetFromReferer(request, url) {
+  const refHeader = request.headers.get("Referer") || "";
+  if (!refHeader) return null;
+  try {
+    const refUrl = new URL(refHeader);
+    if (refUrl.origin !== url.origin) return null;
+    const rawTarget = refUrl.searchParams.get("url") || refUrl.searchParams.get("target") || "";
+    const parentTarget = parseTargetUrl(rawTarget);
+    if (!parentTarget) return null;
+    return new URL(url.pathname + url.search, parentTarget.origin);
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -329,16 +354,14 @@ export default {
       });
     }
 
-    if (url.pathname === ROUTE_PATH) {
-      const targetUrl = parseTargetUrl(url.searchParams.get("url") || url.searchParams.get("target") || "");
-      if (!targetUrl) {
-        return new Response("Invalid target URL.", {
-          status: 400,
-          headers: { "Access-Control-Allow-Origin": "*" }
-        });
-      }
+    const explicitRaw = url.searchParams.get("url") || url.searchParams.get("target") || "";
+    const targetUrl = ROUTE_PATHS.includes(url.pathname)
+      ? parseTargetUrl(explicitRaw)
+      : resolveTargetFromReferer(request, url);
+
+    if (targetUrl) {
       const rules = await fetchFilterRules();
-      const blocked = checkBlocked(targetUrl, url.search, rules);
+      const blocked = checkBlocked(targetUrl, explicitRaw || url.search, rules);
       if (blocked) {
         return new Response(blocked, {
           status: 403,
@@ -349,6 +372,13 @@ export default {
         });
       }
       return rerouteRequest(request, targetUrl);
+    }
+
+    if (ROUTE_PATHS.includes(url.pathname)) {
+      return new Response("Missing or invalid target URL.", {
+        status: 400,
+        headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
     }
 
     return new Response("Not found", { status: 404 });
@@ -535,8 +565,8 @@ function getPortalHTML(clientIp) {
     '      <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>',
     '      <button id="barReloadBtn" class="nav-btn" type="button">Reload</button>',
     '      <form id="addressForm" style="display:flex;flex:1 1 260px;gap:0.4rem;margin:0">',
-    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL to proxy..." aria-label="Search or enter URL" />',
-    '        <button class="nav-btn" type="submit">Go</button>',
+    '        <input id="addressBarInput" type="text" placeholder="Search or enter URL to route..." aria-label="Search or enter URL" />',
+    '        <button class="nav-btn" type="submit">Route</button>',
     "      </form>",
     '      <span id="accountPill">Guest</span>',
     "    </div>",
@@ -580,7 +610,7 @@ function getPortalHTML(clientIp) {
     '      <div class="gate-card">',
     '        <div class="gate-tag">Admin Auth</div>',
     "        <h2>Admin Sign In</h2>",
-    "        <p>Sign in with the admin account added in Firebase Authentication.</p>",
+    "        <p>Sign in with your admin account in Firebase Authentication.</p>",
     '        <form id="adminLoginForm" class="gate-stack">',
     '          <input id="adminEmailInput" type="email" placeholder="Admin Email" required />',
     '          <input id="adminPasswordInput" type="password" placeholder="Admin Password" required />',
@@ -657,7 +687,7 @@ function getPortalHTML(clientIp) {
     "    const CLIENT_IP = " + JSON.stringify(clientIp) + ";",
     "    const HARDCODED_BOOKMARKS = " + JSON.stringify(HARDCODED_BOOKMARKS) + ";",
     "    const HARDCODED_FILTER = " + JSON.stringify(HARDCODED_FILTER) + ";",
-    '    const ADMIN_EMAIL = "mrbeastalt@outlook.com.au";',
+    "    const ADMIN_EMAILS = " + JSON.stringify(ADMIN_EMAILS.map((e) => e.toLowerCase())) + ";",
     "    let db = null;",
     "    let auth = null;",
     "    try {",
@@ -708,11 +738,13 @@ function getPortalHTML(clientIp) {
     "    function docKeyFromEmail(email) {",
     "      return String(email || '').trim().toLowerCase().replace(/[^a-z0-9._@-]/g, '_');",
     "    }",
+    "    function isAdminEmail(email) {",
+    "      const clean = String(email || '').trim().toLowerCase();",
+    "      return clean && ADMIN_EMAILS.includes(clean);",
+    "    }",
     "    function isCurrentUserAdmin() {",
     "      const u = auth && auth.currentUser;",
-    "      if (!u || !u.email) return false;",
-    "      if (!ADMIN_EMAIL || ADMIN_EMAIL === 'REPLACE_WITH_YOUR_ADMIN_EMAIL') return true;",
-    "      return u.email.trim().toLowerCase() === ADMIN_EMAIL.trim().toLowerCase();",
+    "      return Boolean(u && u.email && isAdminEmail(u.email));",
     "    }",
     "    async function checkBanned(email) {",
     "      if (!db) return false;",
@@ -930,9 +962,9 @@ function getPortalHTML(clientIp) {
     "      try {",
     "        const cred = await signInWithEmailAndPassword(auth, email, pass);",
     "        const signedEmail = (cred.user && cred.user.email || '').toLowerCase();",
-    "        if (ADMIN_EMAIL && ADMIN_EMAIL !== 'REPLACE_WITH_YOUR_ADMIN_EMAIL' && signedEmail !== ADMIN_EMAIL.trim().toLowerCase()) {",
+    "        if (!isAdminEmail(signedEmail)) {",
     "          await signOut(auth);",
-    "          adminLoginErr.textContent = 'This account is not authorized as admin.';",
+    "          adminLoginErr.textContent = 'This account is not in ADMIN_EMAILS.';",
     "          return;",
     "        }",
     "        adminLoginBox.classList.remove('active');",
@@ -1136,13 +1168,13 @@ function getPortalHTML(clientIp) {
     "        const dest = isUrl",
     "          ? (/^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed)",
     "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
-    "        return '" + ROUTE_PATH + "?url=' + encodeURIComponent(dest);",
+    "        return '/route?url=' + encodeURIComponent(dest);",
     "      }",
     "      async function renderProxiedResponse(res, root) {",
     "        const ct = (res.headers.get('content-type') || '').toLowerCase();",
     "        if (!res.ok) {",
     "          const errText = await res.text();",
-    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#111\"><h3>Proxy Response (' + res.status + ')</h3><p>' + errText.replace(/</g, '&lt;') + '</p></div>';",
+    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#111\"><h3>Status ' + res.status + '</h3><p>' + errText.replace(/</g, '&lt;') + '</p></div>';",
     "          return;",
     "        }",
     "        if (ct.includes('text/html')) {",
@@ -1190,7 +1222,7 @@ function getPortalHTML(clientIp) {
     '          alert("Blocked by filter.");',
     "          return;",
     "        }",
-    "        const routed = trimmed.startsWith('" + ROUTE_PATH + "?url=') ? trimmed : buildRouteUrl(trimmed);",
+    "        const routed = trimmed.startsWith('/route?url=') || trimmed.startsWith('/go?target=') ? trimmed : buildRouteUrl(trimmed);",
     "        if (!routed) return;",
     "        if (typeof window.isBlockedByFilter === 'function' && window.isBlockedByFilter(routed)) {",
     '          alert("Blocked by filter.");',
@@ -1215,7 +1247,7 @@ function getPortalHTML(clientIp) {
     "          const res = await fetch(routed, { credentials: 'same-origin' });",
     "          await renderProxiedResponse(res, root);",
     "        } catch (err) {",
-    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#b91c1c\">Reverse proxy error: ' + String(err.message || err).replace(/</g, '&lt;') + '</div>';",
+    "          root.innerHTML = '<div style=\"padding:24px;font-family:system-ui;color:#b91c1c\">Route error: ' + String(err.message || err).replace(/</g, '&lt;') + '</div>';",
     "        }",
     "      }",
     "      window.openPortalUrl = function(u) { routeTo(u, true); };",
