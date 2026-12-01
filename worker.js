@@ -1,4 +1,5 @@
 const ROUTE_PATHS = ["/route", "/go"];
+const WS_ROUTE_PATH = "/ws-route";
 const BOOKMARKS_COLLECTION = "bookmarks";
 const FILTER_COLLECTION = "filter";
 
@@ -94,6 +95,22 @@ function parseTargetUrl(raw) {
   }
 }
 
+function parseWsTargetUrl(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^(wss?|https?):\/\//i.test(trimmed)
+    ? trimmed.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:")
+    : "wss://" + trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (!/^wss?:$/i.test(parsed.protocol) || !parsed.hostname) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 function makeRouteLink(targetHref) {
   return `/route?url=${encodeURIComponent(targetHref)}`;
 }
@@ -109,12 +126,16 @@ function rerouteUrl(rawRef, baseUrl) {
     trimmed.startsWith("blob:") ||
     trimmed.startsWith("mailto:") ||
     trimmed.startsWith("/route?") ||
-    trimmed.startsWith("/go?")
+    trimmed.startsWith("/go?") ||
+    trimmed.startsWith("/ws-route?")
   ) {
     return rawRef;
   }
   try {
     const resolved = new URL(trimmed, baseUrl);
+    if (/^wss?:$/i.test(resolved.protocol)) {
+      return `/ws-route?url=${encodeURIComponent(resolved.toString())}`;
+    }
     if (!/^https?:$/i.test(resolved.protocol)) return rawRef;
     return makeRouteLink(resolved.toString());
   } catch {
@@ -245,9 +266,71 @@ function checkBlocked(targetUrl, rawInput, rules) {
   return null;
 }
 
+async function handleWebSocketReroute(request, wsTarget) {
+  const upgradeHeader = request.headers.get("Upgrade") || "";
+  if (upgradeHeader.toLowerCase() !== "websocket") {
+    return new Response("Expected WebSocket upgrade.", { status: 426 });
+  }
+
+  const upstreamHttpUrl = new URL(wsTarget.toString());
+  upstreamHttpUrl.protocol = wsTarget.protocol === "ws:" ? "http:" : "https:";
+
+  const pair = new WebSocketPair();
+  const [clientWs, serverWs] = Object.values(pair);
+  serverWs.accept();
+
+  const protocols = request.headers.get("Sec-WebSocket-Protocol");
+  const upstreamHeaders = {
+    Upgrade: "websocket",
+    Connection: "Upgrade",
+    Origin: `https://${wsTarget.hostname}`,
+    "User-Agent":
+      request.headers.get("User-Agent") ||
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  };
+  if (protocols) upstreamHeaders["Sec-WebSocket-Protocol"] = protocols;
+
+  let upstreamWs;
+  try {
+    const upRes = await fetch(upstreamHttpUrl.toString(), { headers: upstreamHeaders });
+    upstreamWs = upRes.webSocket;
+    if (!upstreamWs) {
+      serverWs.close(1011, "Upstream WebSocket unavailable");
+      return new Response(null, { status: 101, webSocket: clientWs });
+    }
+    upstreamWs.accept();
+  } catch {
+    serverWs.close(1011, "Upstream connection failed");
+    return new Response(null, { status: 101, webSocket: clientWs });
+  }
+
+  serverWs.addEventListener("message", (event) => {
+    try {
+      upstreamWs.send(event.data);
+    } catch {}
+  });
+  upstreamWs.addEventListener("message", (event) => {
+    try {
+      serverWs.send(event.data);
+    } catch {}
+  });
+  serverWs.addEventListener("close", (event) => {
+    try {
+      upstreamWs.close(event.code || 1000, event.reason || "Closed");
+    } catch {}
+  });
+  upstreamWs.addEventListener("close", (event) => {
+    try {
+      serverWs.close(event.code || 1000, event.reason || "Closed");
+    } catch {}
+  });
+
+  return new Response(null, { status: 101, webSocket: clientWs });
+}
+
 async function rerouteRequest(request, targetUrl) {
   const headers = new Headers();
-  for (const name of ["accept", "accept-language", "range", "if-none-match", "if-modified-since"]) {
+  for (const name of ["accept", "accept-language", "range", "if-none-match", "if-modified-since", "content-type"]) {
     const v = request.headers.get(name);
     if (v) headers.set(name, v);
   }
@@ -259,13 +342,22 @@ async function rerouteRequest(request, targetUrl) {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
   );
 
+  const method = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())
+    ? request.method.toUpperCase()
+    : "GET";
+
+  const init = {
+    method,
+    headers,
+    redirect: "follow"
+  };
+  if (method !== "GET" && method !== "HEAD") {
+    init.body = request.body;
+  }
+
   let upstream;
   try {
-    upstream = await fetch(targetUrl.toString(), {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers,
-      redirect: "follow"
-    });
+    upstream = await fetch(targetUrl.toString(), init);
   } catch (err) {
     return new Response("Upstream fetch error: " + err.message, {
       status: 502,
@@ -352,6 +444,20 @@ export default {
           "Cache-Control": "no-cache"
         }
       });
+    }
+
+    if (url.pathname === WS_ROUTE_PATH) {
+      const explicitWs = url.searchParams.get("url") || url.searchParams.get("target") || "";
+      const wsTarget = parseWsTargetUrl(explicitWs);
+      if (!wsTarget) {
+        return new Response("Invalid WebSocket target URL.", { status: 400 });
+      }
+      const rules = await fetchFilterRules();
+      const blocked = checkBlocked(wsTarget, explicitWs, rules);
+      if (blocked) {
+        return new Response(blocked, { status: 403 });
+      }
+      return handleWebSocketReroute(request, wsTarget);
     }
 
     const explicitRaw = url.searchParams.get("url") || url.searchParams.get("target") || "";
@@ -1161,6 +1267,60 @@ function getPortalHTML(clientIp) {
     '      const passageTitle = document.getElementById("passageTitle");',
     "      const historyStack = [];",
     "      let historyPos = -1;",
+    "      let currentTargetOrigin = 'https://larpgpt.com/';",
+    "      function toProxiedHttp(rawUrl) {",
+    "        if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;",
+    "        const t = rawUrl.trim();",
+    "        if (!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:') || t.startsWith('mailto:')) return rawUrl;",
+    "        if (t.startsWith('/route?') || t.startsWith('/go?') || t.startsWith('/ws-route?')) return t;",
+    "        try {",
+    "          const resolved = new URL(t, currentTargetOrigin);",
+    "          if (/^wss?:$/i.test(resolved.protocol)) {",
+    "            return '/ws-route?url=' + encodeURIComponent(resolved.toString());",
+    "          }",
+    "          if (!/^https?:$/i.test(resolved.protocol)) return rawUrl;",
+    "          return '/route?url=' + encodeURIComponent(resolved.toString());",
+    "        } catch { return rawUrl; }",
+    "      }",
+    "      function toProxiedWs(rawUrl) {",
+    "        if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;",
+    "        try {",
+    "          const resolved = new URL(rawUrl, currentTargetOrigin);",
+    "          if (resolved.protocol === 'http:') resolved.protocol = 'ws:';",
+    "          if (resolved.protocol === 'https:') resolved.protocol = 'wss:';",
+    "          const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';",
+    "          return wsProto + '//' + window.location.host + '/ws-route?url=' + encodeURIComponent(resolved.toString());",
+    "        } catch { return rawUrl; }",
+    "      }",
+    "      if (typeof window.fetch === 'function') {",
+    "        const origFetch = window.fetch.bind(window);",
+    "        window.fetch = function(input, init) {",
+    "          try {",
+    "            if (typeof input === 'string') return origFetch(toProxiedHttp(input), init);",
+    "            if (input && typeof input.url === 'string') {",
+    "              const mapped = toProxiedHttp(input.url);",
+    "              if (mapped !== input.url) return origFetch(new Request(mapped, input), init);",
+    "            }",
+    "          } catch {}",
+    "          return origFetch(input, init);",
+    "        };",
+    "      }",
+    "      if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {",
+    "        const origOpen = window.XMLHttpRequest.prototype.open;",
+    "        window.XMLHttpRequest.prototype.open = function(method, url) {",
+    "          const args = Array.prototype.slice.call(arguments);",
+    "          if (typeof args[1] === 'string') args[1] = toProxiedHttp(args[1]);",
+    "          return origOpen.apply(this, args);",
+    "        };",
+    "      }",
+    "      if (typeof window.WebSocket === 'function') {",
+    "        const OrigWS = window.WebSocket;",
+    "        window.WebSocket = function(url, protocols) {",
+    "          const proxied = toProxiedWs(url);",
+    "          return protocols !== undefined ? new OrigWS(proxied, protocols) : new OrigWS(proxied);",
+    "        };",
+    "        window.WebSocket.prototype = OrigWS.prototype;",
+    "      }",
     "      function buildRouteUrl(rawInput) {",
     "        const trimmed = String(rawInput || '').trim();",
     "        if (!trimmed) return '';",
@@ -1168,7 +1328,25 @@ function getPortalHTML(clientIp) {
     "        const dest = isUrl",
     "          ? (/^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed)",
     "          : 'https://duckduckgo.com/?q=' + encodeURIComponent(trimmed);",
+    "        try { currentTargetOrigin = new URL(dest).origin + '/'; } catch {}",
     "        return '/route?url=' + encodeURIComponent(dest);",
+    "      }",
+    "      async function runScriptsInContainer(container) {",
+    "        const scripts = Array.from(container.querySelectorAll('script'));",
+    "        for (const oldScript of scripts) {",
+    "          const fresh = document.createElement('script');",
+    "          Array.from(oldScript.attributes).forEach(function(attr) {",
+    "            if (attr.name.toLowerCase() === 'src') {",
+    "              fresh.setAttribute('src', toProxiedHttp(attr.value));",
+    "            } else {",
+    "              fresh.setAttribute(attr.name, attr.value);",
+    "            }",
+    "          });",
+    "          if (!fresh.src) {",
+    "            fresh.textContent = oldScript.textContent || '';",
+    "          }",
+    "          oldScript.parentNode.replaceChild(fresh, oldScript);",
+    "        }",
     "      }",
     "      async function renderProxiedResponse(res, targetContainer) {",
     "        const ct = (res.headers.get('content-type') || '').toLowerCase();",
@@ -1207,6 +1385,7 @@ function getPortalHTML(clientIp) {
     "              }",
     "            });",
     "          });",
+    "          await runScriptsInContainer(cleanWrap);",
     "          return;",
     "        }",
     "        const blob = await res.blob();",
