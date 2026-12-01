@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Online Bible</title>
+  <title>Resurrection</title>
   <style>
     :root {
       --bg: #0c0e13;
@@ -24,7 +24,6 @@
       color: var(--text);
       line-height: 1.75;
     }
-    #readerView { display: block; }
     #readerView.hidden { display: none; }
     header {
       position: sticky;
@@ -40,7 +39,12 @@
       border-bottom: 1px solid var(--border);
       font-family: system-ui, -apple-system, sans-serif;
     }
-    .brand { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.1em; color: var(--accent); }
+    .brand {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+    }
     .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; width: 100%; }
     select, input, button {
       min-height: 42px;
@@ -59,7 +63,7 @@
       border-color: var(--accent);
       color: var(--accent);
       font-weight: 600;
-      transition: background 0.15s, transform 0.1s;
+      transition: background 0.15s;
     }
     button:hover { background: rgba(229, 184, 75, 0.15); }
     main {
@@ -80,7 +84,7 @@
     h1 { margin: 0; font-weight: 400; font-size: 1.6rem; }
     .nav-btns { display: flex; gap: 0.45rem; font-family: system-ui, sans-serif; }
     .nav-btns button { min-height: 38px; padding: 0.3rem 0.75rem; font-size: 14px; }
-    .verse { margin: 0.4rem 0; padding: 0.42rem 0.6rem; border-radius: 7px; cursor: pointer; transition: background 0.12s; }
+    .verse { margin: 0.4rem 0; padding: 0.42rem 0.6rem; border-radius: 7px; cursor: pointer; }
     .verse:hover { background: rgba(255, 255, 255, 0.04); }
     .verse-num {
       font-family: system-ui, sans-serif;
@@ -114,7 +118,7 @@
       border-bottom: 1px solid var(--border);
     }
     .nav-btn { min-height: 36px; padding: 0.3rem 0.65rem; font-size: 13px; border-radius: 8px; }
-    #addressBarInput { flex: 1 1 260px; min-height: 36px; padding: 0.35rem 0.75rem; font-size: 14px; background: var(--bg); }
+    #addressBarInput { flex: 1 1 260px; min-height: 36px; padding: 0.35rem 0.75rem; font-size: 14px; }
     #accountPill {
       font-size: 12px;
       font-weight: 600;
@@ -172,11 +176,37 @@
       padding: 1.5rem;
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
     }
-    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1rem; }
-    .admin-panel-box { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+    .admin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .admin-panel-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+    }
     .admin-panel-box h3 { margin: 0 0 0.6rem; font-size: 1rem; color: var(--accent); }
-    .admin-list { max-height: 170px; overflow-y: auto; margin-top: 0.65rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 12px; }
-    .admin-item { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; padding: 0.35rem 0.5rem; background: var(--surface-2); border-radius: 7px; }
+    .admin-list {
+      max-height: 170px;
+      overflow-y: auto;
+      margin-top: 0.65rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 12px;
+    }
+    .admin-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.5rem;
+      background: var(--surface-2);
+      border-radius: 7px;
+    }
     .mini-btn { min-height: 28px; padding: 0.15rem 0.55rem; font-size: 12px; border-radius: 7px; }
     .danger-btn { border-color: var(--danger); color: var(--danger); }
     .gate-tag {
@@ -198,9 +228,21 @@
     .gate-row { display: flex; gap: 0.6rem; flex-direction: column; }
     .btn-primary { background: var(--accent); color: #0c0e13; border-color: var(--accent); }
     .btn-secondary { background: transparent; color: var(--muted); border-color: var(--border); }
-    #frameStage { display: none; flex: 1; width: 100%; height: 100%; }
+    #frameStage { display: none; flex: 1; width: 100%; height: 100%; position: relative; }
     #frameStage.active { display: block; }
-    #targetFrame { width: 100%; height: 100%; border: none; background: #ffffff; }
+    #targetFrame { width: 100%; height: calc(100% - 34px); border: none; background: #ffffff; }
+    #frameNoticeBar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      height: 34px;
+      padding: 0.25rem 0.75rem;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
     #dock {
       position: fixed;
       bottom: calc(14px + env(safe-area-inset-bottom));
@@ -257,7 +299,7 @@
   <div id="banScreen" role="alertdialog" aria-modal="true">
     <div class="ban-card">
       <h2>Access Denied</h2>
-      <p>Your account or connection is restricted from using this portal.</p>
+      <p>Your account is restricted from using this portal.</p>
     </div>
   </div>
 
@@ -283,7 +325,7 @@
     </main>
   </div>
 
-  <div id="portalView" aria-label="Resurrection Browser">
+  <div id="portalView" aria-label="Resurrection Portal">
     <div id="browserBar">
       <button id="backBtn" class="nav-btn" type="button">&larr;</button>
       <button id="forwardBtn" class="nav-btn" type="button">&rarr;</button>
@@ -304,7 +346,7 @@
       <div class="gate-card">
         <div class="gate-tag">Account Sign Up</div>
         <h2>Create Your Account</h2>
-        <p>Enter your name, email address, and verification code to unlock the browser.</p>
+        <p>Enter your name, email address, and verification code to continue.</p>
         <form id="signUpForm" class="gate-stack">
           <input id="accNameInput" type="text" maxlength="60" placeholder="Your Name" required />
           <input id="accEmailInput" type="email" maxlength="120" placeholder="Your Email" required />
@@ -326,7 +368,7 @@
       <div class="gate-card">
         <div class="gate-tag">Terms &amp; Access</div>
         <h2>Accept Terms to Continue</h2>
-        <p>Use only permitted sites and follow all terms. Pick a bookmark or type a URL/search in the bar above to start.</p>
+        <p>Direct static mode loads allowed destinations directly in an embedded frame. Sites that block iframe embedding can be opened in a new tab.</p>
         <div class="gate-row">
           <button id="acceptTermsBtn" class="btn-primary" type="button">Accept &amp; Open</button>
           <button id="backToBibleFromTermsBtn" class="btn-secondary" type="button">Back to Bible</button>
@@ -368,12 +410,12 @@
           <div class="admin-panel-box">
             <h3>Ban Users</h3>
             <form id="manualBanForm" class="gate-stack" style="gap:0.45rem">
-              <input id="banTargetInput" type="text" placeholder="Email or IP to ban" required />
-              <button class="mini-btn danger-btn" type="submit">Ban Target</button>
+              <input id="banTargetInput" type="text" placeholder="Email to ban" required />
+              <button class="mini-btn danger-btn" type="submit">Ban User</button>
             </form>
             <div style="font-size:12px;color:var(--muted);margin-top:0.65rem">Registered Users:</div>
             <div id="adminUsersList" class="admin-list">Loading users...</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:0.65rem">Banned List:</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:0.65rem">Banned Users:</div>
             <div id="adminBannedList" class="admin-list">Loading bans...</div>
           </div>
 
@@ -403,11 +445,15 @@
     </div>
 
     <div id="frameStage">
+      <div id="frameNoticeBar">
+        <span id="frameUrlLabel">Ready</span>
+        <a id="openExternalLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600">Open in Tab &nearr;</a>
+      </div>
       <iframe
         id="targetFrame"
         src=""
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock"
-        allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; clipboard-read; clipboard-write; xr-spatial-tracking; gamepad; fullscreen"
+        allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad"
         allowfullscreen
       ></iframe>
     </div>
@@ -442,9 +488,6 @@
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
-    const WORKER_BASE_URL = "https://resurrection.hjass2865.workers.dev";
-    const ADMIN_EMAIL = "REPLACE_WITH_YOUR_ADMIN_EMAIL";
-
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyArICB_5e6dYVaEXwoW-QRW308cGrbSxSk",
       authDomain: "resurrection-d1aa7.firebaseapp.com",
@@ -454,8 +497,12 @@
       appId: "1:735863506276:ios:ded15b8acf2225f76e2671"
     };
 
-    window.getWorkerProxyBase = function () {
-      return String(WORKER_BASE_URL || "").replace(/\/+$/, "");
+    const ADMIN_EMAIL = "REPLACE_WITH_YOUR_ADMIN_EMAIL";
+
+    // Built-in default filter rules combined with Firestore /filter rules
+    const DEFAULT_FILTER = {
+      domains: [],
+      keywords: []
     };
 
     let db = null;
@@ -489,7 +536,9 @@
     const adminEmailInput = document.getElementById("adminEmailInput");
     const adminPasswordInput = document.getElementById("adminPasswordInput");
     const adminLoginErr = document.getElementById("adminLoginErr");
+    const adminLoginBackBtn = document.getElementById("adminLoginBackBtn");
     const adminSignOutBtn = document.getElementById("adminSignOutBtn");
+    const adminCloseBtn = document.getElementById("adminCloseBtn");
     const adminStatusMsg = document.getElementById("adminStatusMsg");
     const manualBanForm = document.getElementById("manualBanForm");
     const banTargetInput = document.getElementById("banTargetInput");
@@ -506,7 +555,10 @@
 
     let pendingCode = "";
     let loadedBookmarks = [];
-    let activeFilter = { domains: [], keywords: [] };
+    let activeFilter = {
+      domains: [...DEFAULT_FILTER.domains],
+      keywords: [...DEFAULT_FILTER.keywords]
+    };
 
     function docKeyFromEmail(email) {
       return String(email || "").trim().toLowerCase().replace(/[^a-z0-9._@-]/g, "_");
@@ -526,9 +578,10 @@
         const emSnap = await getDoc(doc(db, "banned_users", docKeyFromEmail(cleanEmail)));
         if (emSnap.exists()) return true;
         const qEm = await getDocs(query(collection(db, "banned_users"), where("email", "==", cleanEmail)));
-        if (!qEm.empty) return true;
-      } catch {}
-      return false;
+        return !qEm.empty;
+      } catch {
+        return false;
+      }
     }
 
     async function syncBookmarks() {
@@ -570,33 +623,46 @@
     }
 
     async function syncFilter() {
-      const domains = [];
-      const keywords = [];
-      if (!db) return { domains, keywords };
-      try {
-        const snap = await getDocs(collection(db, "filter"));
-        snap.forEach((d) => {
-          const data = d.data() || {};
-          if (Array.isArray(data.domains)) {
-            data.domains.forEach((x) => x && domains.push(String(x).toLowerCase()));
-          }
-          if (Array.isArray(data.keywords)) {
-            data.keywords.forEach((x) => x && keywords.push(String(x).toLowerCase()));
-          }
-          if (data.value) {
-            const t = String(data.type || "").toLowerCase();
-            if (t === "keyword" || t === "query") keywords.push(String(data.value).toLowerCase());
-            else {
-              domains.push(String(data.value).toLowerCase());
-              keywords.push(String(data.value).toLowerCase());
+      const domains = [...DEFAULT_FILTER.domains];
+      const keywords = [...DEFAULT_FILTER.keywords];
+      if (db) {
+        try {
+          const snap = await getDocs(collection(db, "filter"));
+          snap.forEach((d) => {
+            const data = d.data() || {};
+            if (Array.isArray(data.domains)) {
+              data.domains.forEach((x) => {
+                const clean = String(x || "").trim().toLowerCase();
+                if (clean) domains.push(clean);
+              });
             }
-          }
-        });
-      } catch {}
-      return { domains, keywords };
+            if (Array.isArray(data.keywords)) {
+              data.keywords.forEach((x) => {
+                const clean = String(x || "").trim().toLowerCase();
+                if (clean) keywords.push(clean);
+              });
+            }
+            if (data.value) {
+              const val = String(data.value).trim().toLowerCase();
+              const t = String(data.type || "").toLowerCase();
+              if (val) {
+                if (t === "keyword" || t === "query") keywords.push(val);
+                else {
+                  domains.push(val);
+                  keywords.push(val);
+                }
+              }
+            }
+          });
+        } catch {}
+      }
+      return {
+        domains: [...new Set(domains)],
+        keywords: [...new Set(keywords)]
+      };
     }
 
-    window.isBlockedByFilter = function (text) {
+    window.isBlockedByFilter = function(text) {
       const q = String(text || "").trim().toLowerCase();
       if (!q) return false;
       for (const d of activeFilter.domains) {
@@ -609,19 +675,18 @@
       return false;
     };
 
-    window.getFirstBookmarkUrl = function () {
+    window.getFirstBookmarkUrl = function() {
       return loadedBookmarks.length ? loadedBookmarks[0].url : "";
     };
 
-    async function banTargetValue(rawTarget) {
-      const clean = String(rawTarget || "").trim().toLowerCase();
+    async function banUserEmail(rawEmail) {
+      const clean = String(rawEmail || "").trim().toLowerCase();
       if (!clean || !db) return;
-      const isEmail = clean.includes("@");
-      const docId = isEmail ? docKeyFromEmail(clean) : encodeURIComponent(clean);
-      const payload = isEmail
-        ? { email: clean, bannedAt: serverTimestamp() }
-        : { ip: clean, bannedAt: serverTimestamp() };
-      await setDoc(doc(db, "banned_users", docId), payload, { merge: true });
+      await setDoc(
+        doc(db, "banned_users", docKeyFromEmail(clean)),
+        { email: clean, bannedAt: serverTimestamp() },
+        { merge: true }
+      );
     }
 
     async function refreshAdminLists() {
@@ -635,7 +700,7 @@
           uSnap.forEach((d) => {
             const data = d.data() || {};
             const label = data.email ? `${data.name || "User"} (${data.email})` : `${data.name || d.id}`;
-            const banVal = data.email || data.ip || d.id;
+            const banEmail = data.email || d.id;
             const row = document.createElement("div");
             row.className = "admin-item";
             const span = document.createElement("span");
@@ -645,8 +710,8 @@
             btn.className = "mini-btn danger-btn";
             btn.textContent = "Ban";
             btn.addEventListener("click", async () => {
-              await banTargetValue(banVal);
-              adminStatusMsg.textContent = "Banned: " + banVal;
+              await banUserEmail(banEmail);
+              adminStatusMsg.textContent = "Banned: " + banEmail;
               await refreshAdminLists();
             });
             row.append(span, btn);
@@ -665,7 +730,7 @@
         } else {
           bSnap.forEach((d) => {
             const data = d.data() || {};
-            const label = data.email || data.ip || d.id;
+            const label = data.email || d.id;
             const row = document.createElement("div");
             row.className = "admin-item";
             const span = document.createElement("span");
@@ -746,7 +811,7 @@
 
     openAdminBtn.addEventListener("click", openAdminFlow);
 
-    adminLoginForm.addEventListener("submit", async function (e) {
+    adminLoginForm.addEventListener("submit", async function(e) {
       e.preventDefault();
       adminLoginErr.textContent = "";
       const email = adminEmailInput.value.trim();
@@ -754,7 +819,7 @@
       if (!auth || !email || !pass) return;
       try {
         const cred = await signInWithEmailAndPassword(auth, email, pass);
-        const signedEmail = (cred.user && cred.user.email || "").toLowerCase();
+        const signedEmail = ((cred.user && cred.user.email) || "").toLowerCase();
         if (
           ADMIN_EMAIL &&
           ADMIN_EMAIL !== "REPLACE_WITH_YOUR_ADMIN_EMAIL" &&
@@ -772,7 +837,7 @@
       }
     });
 
-    adminSignOutBtn.addEventListener("click", async function () {
+    adminSignOutBtn.addEventListener("click", async function() {
       if (auth) {
         try { await signOut(auth); } catch {}
       }
@@ -780,18 +845,18 @@
       adminLoginBox.classList.add("active");
     });
 
-    manualBanForm.addEventListener("submit", async function (e) {
+    manualBanForm.addEventListener("submit", async function(e) {
       e.preventDefault();
       if (!isCurrentUserAdmin()) return;
       const val = banTargetInput.value.trim();
       if (!val) return;
-      await banTargetValue(val);
+      await banUserEmail(val);
       banTargetInput.value = "";
-      adminStatusMsg.textContent = "Added to banned_users: " + val;
+      adminStatusMsg.textContent = "Banned: " + val;
       await refreshAdminLists();
     });
 
-    addDomainForm.addEventListener("submit", async function (e) {
+    addDomainForm.addEventListener("submit", async function(e) {
       e.preventDefault();
       if (!isCurrentUserAdmin() || !db) return;
       const cleanDom = newDomainInput.value
@@ -813,7 +878,7 @@
       await refreshAdminLists();
     });
 
-    addBookmarkForm.addEventListener("submit", async function (e) {
+    addBookmarkForm.addEventListener("submit", async function(e) {
       e.preventDefault();
       if (!isCurrentUserAdmin() || !db) return;
       const title = bmTitleInput.value.trim();
@@ -829,7 +894,7 @@
       await refreshAdminLists();
     });
 
-    sendCodeBtn.addEventListener("click", async function () {
+    sendCodeBtn.addEventListener("click", async function() {
       const email = accEmailInput.value.trim().toLowerCase();
       signUpErr.textContent = "";
       codeInfo.textContent = "";
@@ -848,10 +913,10 @@
           );
         } catch {}
       }
-      codeInfo.textContent = "Generated verification code: " + code;
+      codeInfo.textContent = "Verification code: " + code;
     });
 
-    window.handleLuke54Trigger = async function () {
+    window.handleLuke54Trigger = async function() {
       readerView.classList.add("hidden");
       portalView.classList.add("active");
       signUpBox.classList.remove("active");
@@ -880,7 +945,7 @@
       signUpBox.classList.add("active");
     };
 
-    signUpForm.addEventListener("submit", async function (e) {
+    signUpForm.addEventListener("submit", async function(e) {
       e.preventDefault();
       const name = accNameInput.value.trim();
       const email = accEmailInput.value.trim().toLowerCase();
@@ -911,20 +976,19 @@
       }
       localStorage.setItem("resurrection_email", email);
       accountPill.textContent = name;
-      signUpErr.textContent = "";
       signUpBox.classList.remove("active");
       termsBox.classList.add("active");
     });
 
     if (auth) {
-      onAuthStateChanged(auth, function () {
+      onAuthStateChanged(auth, function() {
         if (isCurrentUserAdmin() && accountPill.textContent === "Guest") {
           accountPill.textContent = "Admin";
         }
       });
     }
 
-    (async function () {
+    (async function() {
       activeFilter = await syncFilter();
       await syncBookmarks();
       const savedEmail = localStorage.getItem("resurrection_email") || "";
@@ -940,7 +1004,7 @@
   </script>
 
   <script>
-    (function () {
+    (function() {
       const BOOKS = [
         { id: "genesis", name: "Genesis", chapters: 50 },
         { id: "exodus", name: "Exodus", chapters: 40 },
@@ -1018,6 +1082,8 @@
       const adminDashboardBox = document.getElementById("adminDashboardBox");
       const frameStage = document.getElementById("frameStage");
       const targetFrame = document.getElementById("targetFrame");
+      const frameUrlLabel = document.getElementById("frameUrlLabel");
+      const openExternalLink = document.getElementById("openExternalLink");
       const addressForm = document.getElementById("addressForm");
       const addressBarInput = document.getElementById("addressBarInput");
       const backBtn = document.getElementById("backBtn");
@@ -1040,19 +1106,14 @@
       const historyStack = [];
       let historyPos = -1;
 
-      function buildProxyUrl(rawInput) {
+      function resolveDirectUrl(rawInput) {
         const trimmed = String(rawInput || "").trim();
         if (!trimmed) return "";
-        const workerBase =
-          typeof window.getWorkerProxyBase === "function" ? window.getWorkerProxyBase() : "";
-        if (!workerBase) return "";
         const looksLikeDomain = /^(https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed);
-        const dest = looksLikeDomain
-          ? /^https?:\/\//i.test(trimmed)
-            ? trimmed
-            : "https://" + trimmed
-          : "https://duckduckgo.com/?q=" + encodeURIComponent(trimmed);
-        return `${workerBase}/go?target=${encodeURIComponent(dest)}`;
+        if (looksLikeDomain) {
+          return /^https?:\/\//i.test(trimmed) ? trimmed : "https://" + trimmed;
+        }
+        return "https://duckduckgo.com/?q=" + encodeURIComponent(trimmed);
       }
 
       function navigateTo(rawInput, record) {
@@ -1062,9 +1123,9 @@
           alert("Blocked by filter.");
           return;
         }
-        const proxied = trimmed.includes("/go?target=") ? trimmed : buildProxyUrl(trimmed);
-        if (!proxied) {
-          alert("Set WORKER_BASE_URL to your Cloudflare Worker URL first.");
+        const resolved = resolveDirectUrl(trimmed);
+        if (!resolved || typeof window.isBlockedByFilter === "function" && window.isBlockedByFilter(resolved)) {
+          alert("Blocked by filter.");
           return;
         }
         signUpBox.classList.remove("active");
@@ -1073,44 +1134,44 @@
         adminDashboardBox.classList.remove("active");
         frameStage.classList.add("active");
         addressBarInput.value = trimmed;
+        frameUrlLabel.textContent = resolved;
+        openExternalLink.href = resolved;
         if (record !== false) {
-          if (historyStack[historyPos] !== proxied) {
+          if (historyStack[historyPos] !== resolved) {
             historyStack.splice(historyPos + 1);
-            historyStack.push(proxied);
+            historyStack.push(resolved);
             historyPos = historyStack.length - 1;
           }
         }
-        targetFrame.src = proxied;
+        targetFrame.src = resolved;
       }
 
-      window.openPortalUrl = function (u) {
-        navigateTo(u, true);
-      };
+      window.openPortalUrl = function(u) { navigateTo(u, true); };
 
-      addressForm.addEventListener("submit", function (e) {
+      addressForm.addEventListener("submit", function(e) {
         e.preventDefault();
         navigateTo(addressBarInput.value, true);
       });
 
-      backBtn.addEventListener("click", function () {
+      backBtn.addEventListener("click", function() {
         if (historyPos > 0) {
           historyPos -= 1;
           navigateTo(historyStack[historyPos], false);
         }
       });
 
-      forwardBtn.addEventListener("click", function () {
+      forwardBtn.addEventListener("click", function() {
         if (historyPos < historyStack.length - 1) {
           historyPos += 1;
           navigateTo(historyStack[historyPos], false);
         }
       });
 
-      barReloadBtn.addEventListener("click", function () {
+      barReloadBtn.addEventListener("click", function() {
         if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);
       });
 
-      acceptTermsBtn.addEventListener("click", function () {
+      acceptTermsBtn.addEventListener("click", function() {
         const firstBm = typeof window.getFirstBookmarkUrl === "function" ? window.getFirstBookmarkUrl() : "";
         if (firstBm) {
           navigateTo(firstBm, true);
@@ -1137,18 +1198,18 @@
       adminCloseBtn.addEventListener("click", backToBible);
       dockBibleBtn.addEventListener("click", backToBible);
 
-      dockReloadBtn.addEventListener("click", function () {
+      dockReloadBtn.addEventListener("click", function() {
         if (historyStack[historyPos]) navigateTo(historyStack[historyPos], false);
       });
 
-      dockFullscreenBtn.addEventListener("click", async function () {
+      dockFullscreenBtn.addEventListener("click", async function() {
         try {
           if (document.fullscreenElement) await document.exitFullscreen();
           else await document.documentElement.requestFullscreen();
         } catch {}
       });
 
-      BOOKS.forEach(function (book) {
+      BOOKS.forEach(function(book) {
         const opt = document.createElement("option");
         opt.value = book.id;
         opt.textContent = book.name;
@@ -1157,7 +1218,7 @@
       });
 
       function populateChapters(bookId, selChap) {
-        const book = BOOKS.find(function (b) { return b.id === bookId; }) || BOOKS[0];
+        const book = BOOKS.find(function(b) { return b.id === bookId; }) || BOOKS[0];
         chapterSelect.innerHTML = "";
         for (let i = 1; i <= book.chapters; i++) {
           const opt = document.createElement("option");
@@ -1170,23 +1231,17 @@
 
       async function loadChapter(bookId, chapNum) {
         filterInput.value = "";
-        const bookObj = BOOKS.find(function (b) { return b.id === bookId; }) || BOOKS[0];
+        const bookObj = BOOKS.find(function(b) { return b.id === bookId; }) || BOOKS[0];
         const chap = Number(chapNum);
         passageTitle.textContent = bookObj.name + " " + chap;
         versesContainer.textContent = "Loading scripture...";
         try {
-          const res = await fetch(
-            "https://cdn.jsdelivr.net/gh/wldeh/bible-api/bibles/en-kjv/books/" +
-              encodeURIComponent(bookId) +
-              "/chapters/" +
-              chap +
-              ".json"
-          );
+          const res = await fetch("https://cdn.jsdelivr.net/gh/wldeh/bible-api/bibles/en-kjv/books/" + encodeURIComponent(bookId) + "/chapters/" + chap + ".json");
           if (!res.ok) throw new Error("Failed");
           const json = await res.json();
           versesContainer.innerHTML = "";
           const seen = new Set();
-          (json.data || []).forEach(function (entry) {
+          (json.data || []).forEach(function(entry) {
             const num = parseInt(entry.verse, 10);
             if (isNaN(num) || seen.has(num)) return;
             seen.add(num);
@@ -1197,13 +1252,12 @@
             versesContainer.appendChild(div);
           });
           if (bookId === "luke" && chap === 24) {
-            const v54Text =
-              "And behold, twenty and four gates were opened unto the forgotten places, and fifty and four measures of light were cast upon that which was lost, that it might walk again among the living.";
+            const v54Text = "And behold, twenty and four gates were opened unto the forgotten places, and fifty and four measures of light were cast upon that which was lost, that it might walk again among the living.";
             const v54 = document.createElement("div");
             v54.className = "verse";
             v54.dataset.text = ("54 " + v54Text).toLowerCase();
             v54.innerHTML = '<span class="verse-num">54</span>' + v54Text;
-            v54.addEventListener("click", function () {
+            v54.addEventListener("click", function() {
               if (typeof window.handleLuke54Trigger === "function") window.handleLuke54Trigger();
             });
             versesContainer.appendChild(v54);
@@ -1213,24 +1267,24 @@
         }
       }
 
-      filterInput.addEventListener("input", function () {
+      filterInput.addEventListener("input", function() {
         const q = filterInput.value.trim().toLowerCase();
-        document.querySelectorAll(".verse").forEach(function (el) {
+        document.querySelectorAll(".verse").forEach(function(el) {
           el.style.display = !q || el.dataset.text.indexOf(q) !== -1 ? "" : "none";
         });
       });
 
-      bookSelect.addEventListener("change", function () {
+      bookSelect.addEventListener("change", function() {
         populateChapters(bookSelect.value, 1);
         loadChapter(bookSelect.value, 1);
       });
 
-      chapterSelect.addEventListener("change", function () {
+      chapterSelect.addEventListener("change", function() {
         loadChapter(bookSelect.value, chapterSelect.value);
       });
 
-      document.getElementById("prevChap").addEventListener("click", function () {
-        const idx = BOOKS.findIndex(function (b) { return b.id === bookSelect.value; });
+      document.getElementById("prevChap").addEventListener("click", function() {
+        const idx = BOOKS.findIndex(function(b) { return b.id === bookSelect.value; });
         const chap = Number(chapterSelect.value);
         if (chap > 1) {
           chapterSelect.value = chap - 1;
@@ -1243,8 +1297,8 @@
         }
       });
 
-      document.getElementById("nextChap").addEventListener("click", function () {
-        const idx = BOOKS.findIndex(function (b) { return b.id === bookSelect.value; });
+      document.getElementById("nextChap").addEventListener("click", function() {
+        const idx = BOOKS.findIndex(function(b) { return b.id === bookSelect.value; });
         const book = BOOKS[idx];
         const chap = Number(chapterSelect.value);
         if (chap < book.chapters) {
