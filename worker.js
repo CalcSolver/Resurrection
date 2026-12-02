@@ -59,12 +59,11 @@ const TARGETS = {
     hosts: ["cloudmoon-project.hjass2865.workers.dev"],
     note: "Merry Christmas and have a Happy New Year! Requires a mobile data connection to work; never streams from 2610moon.firebaseapp.com."
   },
-  friv: {
-    label: "Friv",
-    origin: "https://www.friv.com",
-    hosts: ["friv.com", "www.friv.com", "frivmax.com", "yurk.com"],
-    flashGuard: true,
-    note: "Merry Christmas and have a Happy New Year! Flashing guard active — if anything flashes rapidly, look away or close immediately."
+  akinator: {
+    label: "Akinator",
+    origin: "https://en.akinator.com/",
+    hosts: ["akinator.com", "www.akinator.com", "en.akinator.com"],
+    note: "Merry Christmas and have a Happy New Year!"
   },
   duckmath: {
     label: "DuckMath",
@@ -300,18 +299,12 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
   if (contentType.toLowerCase().includes("text/html")) {
     let html = await upstreamRes.text();
     const routePrefix = `${PROXY_PREFIX}/${targetKey}`;
-    const flashGuardCss = targetCfg.flashGuard
-      ? "<style>*,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;}</style>"
-      : "";
-
     const clientShim = [
-      flashGuardCss,
       "<script>",
       "(function(){",
       "  const ALLOWED = " + JSON.stringify(allowedHosts) + ";",
       "  const ROUTE_PREFIX = " + JSON.stringify(routePrefix) + ";",
       "  const UPSTREAM_ORIGIN = " + JSON.stringify(baseUrl.origin) + ";",
-      "  const FLASH_GUARD = " + JSON.stringify(Boolean(targetCfg.flashGuard)) + ";",
       "  function isBlocked(u){ return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
       "  function isAllowedHost(hostname){",
       "    const h = String(hostname || '').toLowerCase();",
@@ -385,17 +378,6 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
       "    if(mapped) window.location.href = mapped;",
       "    return null;",
       "  };",
-      "  if(FLASH_GUARD && typeof window.requestAnimationFrame === 'function'){",
-      "    const origRaf = window.requestAnimationFrame.bind(window);",
-      "    let lastTs = 0;",
-      "    window.requestAnimationFrame = function(cb){",
-      "      return origRaf(function(ts){",
-      "        if(ts - lastTs < 80) return;",
-      "        lastTs = ts;",
-      "        cb(ts);",
-      "      });",
-      "    };",
-      "  }",
       "  document.addEventListener('click', function(e){",
       "    const a = e.target.closest('a[href]');",
       "    if(!a) return;",
@@ -546,6 +528,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     "    .nav-btns button { min-height: 40px; padding: 0.35rem 0.75rem; font-size: 14px; }",
     "    .verse { margin: 0.45rem 0; padding: 0.4rem 0.55rem; border-radius: 6px; cursor: pointer; transition: background 0.12s; }",
     "    .verse:hover, .verse:active { background: rgba(255, 255, 255, 0.05); }",
+    "    .verse.xmas-note { border-left: 3px solid var(--accent); background: rgba(250, 204, 21, 0.08); color: var(--accent); font-style: italic; }",
     "    .verse-num { font-family: system-ui, sans-serif; font-size: 0.74rem; font-weight: 600; color: var(--accent); vertical-align: super; margin-right: 0.4rem; user-select: none; }",
     "    #portalView { display: none; position: fixed; inset: 0; width: 100%; height: 100dvh; background: var(--bg); z-index: 50; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }",
     "    #portalView.active { display: block; }",
@@ -879,9 +862,15 @@ function getChristmasBiblePortalHTML(clientIp) {
     "      });",
     "      BOOKS.forEach((b) => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name; bookSelect.appendChild(o); });",
     "      function populateChapters(book, selectedChap) { chapterSelect.innerHTML = ''; for (let c = 1; c <= book.chapters; c++) { const o = document.createElement('option'); o.value = c; o.textContent = 'Chapter ' + c; if (c === selectedChap) o.selected = true; chapterSelect.appendChild(o); } }",
-    "      function renderVerses(queryText) { const q = (queryText || '').trim().toLowerCase(); const list = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses; if (!list.length) { versesContainer.innerHTML = '<p>No matching verses.</p>'; return; } versesContainer.innerHTML = list.map((v) => '<p class=\"verse\" data-verse=\"' + v.verse + '\"><span class=\"verse-num\">' + v.verse + '</span>' + v.text + '</p>').join(''); }",
-    "      async function loadPassage(book, chapter) { currentBook = book; currentChapter = chapter; bookSelect.value = book.id; populateChapters(book, chapter); passageTitle.textContent = book.name + ' ' + chapter; versesContainer.textContent = 'Loading scripture...'; try { const res = await fetch('https://bible-api.com/' + encodeURIComponent(book.name + ' ' + chapter)); const data = await res.json(); currentVerses = Array.isArray(data.verses) ? data.verses : []; renderVerses(filterInput.value); } catch { versesContainer.textContent = 'Unable to load chapter.'; } }",
-    "      versesContainer.addEventListener('click', function(e) { const el = e.target.closest('.verse'); if (!el) return; const vNum = Number(el.dataset.verse); const maxV = currentVerses.length || 0; const hitLuke2454 = currentBook.id === 'luke' && currentChapter === 24 && (vNum === 54 || (maxV < 54 && vNum === maxV)); if (hitLuke2454 && typeof window.handleLuke2454Trigger === 'function') window.handleLuke2454Trigger(); });",
+    "      function renderVerses(queryText) {",
+    "        const q = (queryText || '').trim().toLowerCase();",
+    "        const baseList = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses;",
+    "        const versesHtml = baseList.length ? baseList.map((v) => '<p class=\"verse\" data-verse=\"' + v.verse + '\"><span class=\"verse-num\">' + v.verse + '</span>' + v.text + '</p>').join('') : '<p>No matching verses.</p>';",
+    "        const xmasVerseHtml = '<p class=\"verse xmas-note\" data-xmas=\"true\"><span class=\"verse-num\">&hearts;</span>Merry Christmas!</p>';",
+    "        versesContainer.innerHTML = versesHtml + xmasVerseHtml;",
+    "      }",
+    "      async function loadPassage(book, chapter) { currentBook = book; currentChapter = chapter; bookSelect.value = book.id; populateChapters(book, chapter); passageTitle.textContent = book.name + ' ' + chapter; versesContainer.textContent = 'Loading scripture...'; try { const res = await fetch('https://bible-api.com/' + encodeURIComponent(book.name + ' ' + chapter)); const data = await res.json(); currentVerses = Array.isArray(data.verses) ? data.verses : []; renderVerses(filterInput.value); } catch { currentVerses = []; renderVerses(filterInput.value); } }",
+    "      versesContainer.addEventListener('click', function(e) { const el = e.target.closest('.verse'); if (!el || el.dataset.xmas === 'true') return; const vNum = Number(el.dataset.verse); if (currentBook.id === 'luke' && currentChapter === 24 && vNum === 54 && typeof window.handleLuke2454Trigger === 'function') window.handleLuke2454Trigger(); });",
     "      bookSelect.addEventListener('change', function() { const b = BOOKS.find((x) => x.id === bookSelect.value) || BOOKS[0]; loadPassage(b, 1); });",
     "      chapterSelect.addEventListener('change', function() { loadPassage(currentBook, Number(chapterSelect.value) || 1); });",
     "      filterInput.addEventListener('input', function() { renderVerses(filterInput.value); });",
