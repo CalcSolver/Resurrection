@@ -1,72 +1,216 @@
-const ROUTE_PATHS = ["/route", "/go"];
-const WS_ROUTE_PATH = "/ws-route";
+const PROXY_PREFIX = "/go";
+const OTHER_WEBSITES_COLLECTION = "other_websites";
+const OTHER_WEBSITES_DOC_ID = "active";
 const BLOCKED_HOSTS = ["2610moon.firebaseapp.com"];
 
-const HARDCODED_SITES = [
-  { id: "site_kickmx", title: "KickMX", url: "https://kickmx.com/", category: "web", note: "" },
-  { id: "site_opus_2k", title: "Opus 2K", url: "https://genex.games/opus-2k", category: "web", note: "" },
-  { id: "site_larpgpt", title: "LarpGPT", url: "https://larpgpt.com/", category: "web", note: "" },
-  { id: "site_cork7", title: "Cork7", url: "https://cork7.com/", category: "web", note: "" },
-  { id: "site_coolmath", title: "Coolmath Games", url: "https://www.coolmathgames.com/", category: "web", note: "" },
-  { id: "site_jacksonhagen", title: "Jackson Hagen", url: "https://jacksonhagen.vercel.app", category: "web", note: "" },
-  { id: "site_doodlecricket", title: "Doodle Cricket", url: "https://doodlecricket.github.io/", category: "web", note: "" },
-  {
-    id: "site_cloudmoon",
-    title: "CloudMoon",
-    url: "https://cloudmoon-project.hjass2865.workers.dev/",
-    category: "cloud",
-    note: "Requires mobile data connection; never streams from 2610moon.firebaseapp.com."
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyArICB_5e6dYVaEXwoW-QRW308cGrbSxSk",
+  authDomain: "resurrection-d1aa7.firebaseapp.com",
+  projectId: "resurrection-d1aa7",
+  storageBucket: "resurrection-d1aa7.firebasestorage.app",
+  messagingSenderId: "735863506276",
+  appId: "1:735863506276:ios:ded15b8acf2225f76e2671"
+};
+
+const TARGETS = {
+  kickmx: {
+    label: "KickMX",
+    origin: "https://www.kickmx.com",
+    hosts: ["kickmx.com", "www.kickmx.com"],
+    note: ""
   },
-  { id: "site_friv", title: "Friv", url: "https://www.friv.com/", category: "web", note: "" },
-  { id: "site_duckmath", title: "DuckMath", url: "https://duckmath.org/", category: "web", note: "" },
-  { id: "site_classroomgame", title: "Classroom Games", url: "https://classroomgame.github.io/", category: "web", note: "" },
-  { id: "site_onyx", title: "Onyx", url: "https://onyx.urrutia.us/", category: "web", note: "" }
-];
+  larpgpt: {
+    label: "LarpGPT",
+    origin: "https://larpgpt.com",
+    hosts: ["larpgpt.com", "www.larpgpt.com"],
+    note: ""
+  },
+  opus2k: {
+    label: "Opus 2K",
+    origin: "https://genex.games/opus-2k",
+    hosts: ["genex.games", "www.genex.games"],
+    note: ""
+  },
+  cork7: {
+    label: "Cork7",
+    origin: "https://cork7.com",
+    hosts: ["cork7.com", "www.cork7.com"],
+    note: ""
+  },
+  coolmath: {
+    label: "Coolmath Games",
+    origin: "https://www.coolmathgames.com",
+    hosts: ["coolmathgames.com", "www.coolmathgames.com"],
+    note: ""
+  },
+  jacksonhagen: {
+    label: "Jackson Hagen",
+    origin: "https://jacksonhagen.vercel.app",
+    hosts: ["jacksonhagen.vercel.app"],
+    note: ""
+  },
+  doodlecricket: {
+    label: "Doodle Cricket",
+    origin: "https://doodlecricket.github.io",
+    hosts: ["doodlecricket.github.io"],
+    note: ""
+  },
+  cloudmoon: {
+    label: "CloudMoon",
+    origin: "https://cloudmoon-project.hjass2865.workers.dev",
+    hosts: ["cloudmoon-project.hjass2865.workers.dev"],
+    note: "Requires a mobile data connection to work; never streams from 2610moon.firebaseapp.com."
+  },
+  friv: {
+    label: "Friv",
+    origin: "https://www.friv.com",
+    hosts: ["friv.com", "www.friv.com", "frivmax.com", "yurk.com"],
+    note: ""
+  },
+  duckmath: {
+    label: "DuckMath",
+    origin: "https://duckmath.org",
+    hosts: ["duckmath.org", "www.duckmath.org"],
+    note: ""
+  },
+  classroomgame: {
+    label: "Classroom Games",
+    origin: "https://classroomgame.github.io",
+    hosts: ["classroomgame.github.io"],
+    note: ""
+  },
+  onyx: {
+    label: "Onyx",
+    origin: "https://onyx.urrutia.us",
+    hosts: ["onyx.urrutia.us"],
+    note: ""
+  },
+  more: {
+    label: "More",
+    origin: "",
+    hosts: [
+      "puzzio.io",
+      "www.puzzio.io",
+      "play.puzzio.io",
+      "games.puzzio.io",
+      "cdn.puzzio.io",
+      "html5.gamedistribution.com",
+      "game-cdn.poki.com",
+      "gamemonetize.com",
+      "html5.gamemonetize.com"
+    ],
+    dynamicFromFirestore: true,
+    note: ""
+  }
+};
 
-function isBlockedHostUrl(raw) {
-  const s = String(raw || "").toLowerCase();
-  return BLOCKED_HOSTS.some((h) => s.includes(h));
+const DEFAULT_TARGET_KEY = "kickmx";
+
+function isBlockedHost(hostnameOrUrl) {
+  const s = String(hostnameOrUrl || "").toLowerCase();
+  return BLOCKED_HOSTS.some((h) => s === h || s.endsWith("." + h) || s.includes(h));
 }
 
-function parseTargetUrl(raw) {
-  if (!raw || typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed || isBlockedHostUrl(trimmed)) return null;
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : "https://" + trimmed;
+function getStaticAllowedHosts() {
+  const list = [];
+  Object.values(TARGETS).forEach((t) => {
+    (t.hosts || []).forEach((h) => {
+      if (!isBlockedHost(h)) list.push(h.toLowerCase());
+    });
+  });
+  return [...new Set(list)];
+}
+
+const STATIC_ALLOWED_HOSTS = getStaticAllowedHosts();
+
+function normalizeTargetUrl(rawValue) {
+  if (typeof rawValue !== "string") return null;
+  let trimmed = rawValue.trim();
+  if (!trimmed || isBlockedHost(trimmed)) return null;
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = "https://" + trimmed;
+  }
   try {
-    const parsed = new URL(candidate);
-    if (!/^https?:$/i.test(parsed.protocol) || !parsed.hostname) return null;
-    if (isBlockedHostUrl(parsed.hostname)) return null;
+    const parsed = new URL(trimmed);
+    if (!/^https?:$/i.test(parsed.protocol) || !parsed.hostname || isBlockedHost(parsed.hostname)) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
   }
 }
 
-function parseWsTargetUrl(raw) {
-  if (!raw || typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed || isBlockedHostUrl(trimmed)) return null;
-  const candidate = /^(wss?|https?):\/\//i.test(trimmed)
-    ? trimmed.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:")
-    : "wss://" + trimmed;
+function isHostInList(hostname, hostList) {
+  const clean = String(hostname || "").toLowerCase();
+  if (!clean || isBlockedHost(clean)) return false;
+  return hostList.some((h) => clean === h || clean.endsWith("." + h));
+}
+
+function buildAllowedHostsForTarget(targetKey, customUrlObj) {
+  const list = [...STATIC_ALLOWED_HOSTS];
+  const targetCfg = TARGETS[targetKey];
+  if (targetCfg && targetCfg.origin) {
+    try {
+      const o = new URL(targetCfg.origin);
+      if (!isBlockedHost(o.hostname)) list.push(o.hostname.toLowerCase());
+    } catch {}
+  }
+  const candidate = customUrlObj && customUrlObj.hostname ? customUrlObj.hostname.toLowerCase() : "";
+  if (candidate && !isBlockedHost(candidate)) {
+    list.push(candidate);
+    if (candidate.startsWith("www.")) {
+      list.push(candidate.slice(4));
+    } else {
+      list.push("www." + candidate);
+    }
+    const parts = candidate.split(".");
+    if (parts.length >= 2) {
+      list.push(parts.slice(-2).join("."));
+    }
+  }
+  return [...new Set(list)];
+}
+
+async function fetchMoreTargetFromFirestore() {
   try {
-    const parsed = new URL(candidate);
-    if (!/^wss?:$/i.test(parsed.protocol) || !parsed.hostname) return null;
-    if (isBlockedHostUrl(parsed.hostname)) return null;
-    return parsed;
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      FIREBASE_CONFIG.projectId
+    )}/databases/(default)/documents/${encodeURIComponent(
+      OTHER_WEBSITES_COLLECTION
+    )}/${encodeURIComponent(OTHER_WEBSITES_DOC_ID)}?key=${encodeURIComponent(
+      FIREBASE_CONFIG.apiKey
+    )}`;
+    const res = await fetch(docUrl);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const fields = data.fields || {};
+    const candidateKeys = ["url", "website", "link", "target", "href"];
+    for (const key of candidateKeys) {
+      if (fields[key] && typeof fields[key].stringValue === "string") {
+        const parsed = normalizeTargetUrl(fields[key].stringValue);
+        if (parsed) return parsed;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function makeRouteLink(targetHref) {
-  return `/route?url=${encodeURIComponent(targetHref)}`;
+function detectTargetFromReferer(request) {
+  const ref = request.headers.get("Referer") || "";
+  try {
+    const refUrl = new URL(ref);
+    const match = refUrl.pathname.match(/^\/go\/([^/]+)/);
+    if (match && TARGETS[match[1]]) return match[1];
+  } catch {}
+  return null;
 }
 
-function rerouteUrl(rawRef, baseUrl) {
-  if (!rawRef || typeof rawRef !== "string") return rawRef;
-  const trimmed = rawRef.trim();
+function toProxyUrl(targetKey, rawUrl, currentTargetUrl, allowedHosts) {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  const trimmed = rawUrl.trim();
   if (
     !trimmed ||
     trimmed.startsWith("#") ||
@@ -74,250 +218,44 @@ function rerouteUrl(rawRef, baseUrl) {
     trimmed.startsWith("data:") ||
     trimmed.startsWith("blob:") ||
     trimmed.startsWith("mailto:") ||
-    trimmed.startsWith("/route?") ||
-    trimmed.startsWith("/go?") ||
-    trimmed.startsWith("/ws-route?")
+    trimmed.startsWith(`${PROXY_PREFIX}/`)
   ) {
-    return rawRef;
+    return rawUrl;
   }
-  if (isBlockedHostUrl(trimmed)) return "about:blank";
+  if (isBlockedHost(trimmed)) return "#blocked";
+
   try {
-    const resolved = new URL(trimmed, baseUrl);
-    if (isBlockedHostUrl(resolved.hostname)) return "about:blank";
-    if (/^wss?:$/i.test(resolved.protocol)) {
-      return `/ws-route?url=${encodeURIComponent(resolved.toString())}`;
+    const resolved = new URL(trimmed, currentTargetUrl);
+    if (!/^https?:$/i.test(resolved.protocol)) return rawUrl;
+    if (!isHostInList(resolved.hostname, allowedHosts)) {
+      return resolved.toString();
     }
-    if (!/^https?:$/i.test(resolved.protocol)) return rawRef;
-    return makeRouteLink(resolved.toString());
+    return `${PROXY_PREFIX}/${targetKey}${resolved.pathname}${resolved.search}`;
   } catch {
-    return rawRef;
+    return rawUrl;
   }
 }
 
-function rewriteCss(css, baseUrl) {
-  return String(css || "").replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (_, q, inner) => {
-    return `url(${q}${rerouteUrl(inner, baseUrl)}${q})`;
-  });
-}
-
-function rewriteHtml(html, baseUrl) {
-  let out = String(html || "")
-    .replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "")
-    .replace(/<base\b[^>]*>/gi, "");
-
-  out = out.replace(
-    /(\s(?:href|src|poster|action|data-src)=)(["'])([^"']*)(\2)/gi,
-    (_, prefix, quote, val, endQuote) => `${prefix}${quote}${rerouteUrl(val, baseUrl)}${endQuote}`
-  );
-
-  out = out.replace(/(\ssrcset=)(["'])([^"']*)(\2)/gi, (_, prefix, quote, val, endQuote) => {
-    const mapped = val
-      .split(",")
-      .map((item) => {
-        const parts = item.trim().split(/\s+/);
-        if (!parts[0]) return item;
-        parts[0] = rerouteUrl(parts[0], baseUrl);
-        return parts.join(" ");
-      })
-      .join(", ");
-    return `${prefix}${quote}${mapped}${endQuote}`;
-  });
-
-  out = out.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (full, cssBody) => {
-    const open = full.slice(0, full.indexOf(">") + 1);
-    return `${open}${rewriteCss(cssBody, baseUrl)}</style>`;
-  });
-
-  return out;
-}
-
-function fixContentType(pathname, upstreamCt) {
-  const cleanCt = (upstreamCt || "").split(";")[0].trim().toLowerCase();
-  const ext = ((pathname || "").toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || "";
-  if ((ext === "js" || ext === "mjs") && (!cleanCt || cleanCt === "text/plain" || cleanCt === "application/octet-stream")) {
-    return "application/javascript; charset=utf-8";
-  }
-  if (ext === "css" && (!cleanCt || cleanCt === "text/plain")) {
-    return "text/css; charset=utf-8";
-  }
-  if (ext === "wasm" && (!cleanCt || cleanCt === "application/octet-stream")) {
-    return "application/wasm";
-  }
-  return upstreamCt || "application/octet-stream";
-}
-
-async function handleWebSocketReroute(request, wsTarget) {
-  const upgradeHeader = request.headers.get("Upgrade") || "";
-  if (upgradeHeader.toLowerCase() !== "websocket") {
-    return new Response("Expected WebSocket upgrade.", { status: 426 });
-  }
-
-  const upstreamHttpUrl = new URL(wsTarget.toString());
-  upstreamHttpUrl.protocol = wsTarget.protocol === "ws:" ? "http:" : "https:";
-
-  const pair = new WebSocketPair();
-  const [clientWs, serverWs] = Object.values(pair);
-  serverWs.accept();
-
-  const protocols = request.headers.get("Sec-WebSocket-Protocol");
-  const upstreamHeaders = {
-    Upgrade: "websocket",
-    Connection: "Upgrade",
-    Origin: `https://${wsTarget.hostname}`,
-    "User-Agent":
-      request.headers.get("User-Agent") ||
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-  };
-  if (protocols) upstreamHeaders["Sec-WebSocket-Protocol"] = protocols;
-
-  let upstreamWs;
-  try {
-    const upRes = await fetch(upstreamHttpUrl.toString(), { headers: upstreamHeaders });
-    upstreamWs = upRes.webSocket;
-    if (!upstreamWs) {
-      serverWs.close(1011, "Upstream WebSocket unavailable");
-      return new Response(null, { status: 101, webSocket: clientWs });
+function rewriteHtmlAttributes(html, targetKey, currentTargetUrl, allowedHosts) {
+  return html.replace(
+    /(\s(?:href|src|action|data-src|poster)=)(["'])([^"']*)(\2)/gi,
+    (match, prefix, quote, val, endQuote) => {
+      const proxied = toProxyUrl(targetKey, val, currentTargetUrl, allowedHosts);
+      return `${prefix}${quote}${proxied}${endQuote}`;
     }
-    upstreamWs.accept();
-  } catch {
-    serverWs.close(1011, "Upstream connection failed");
-    return new Response(null, { status: 101, webSocket: clientWs });
-  }
-
-  serverWs.addEventListener("message", (event) => {
-    try {
-      upstreamWs.send(event.data);
-    } catch {}
-  });
-  upstreamWs.addEventListener("message", (event) => {
-    try {
-      serverWs.send(event.data);
-    } catch {}
-  });
-  serverWs.addEventListener("close", (event) => {
-    try {
-      upstreamWs.close(event.code || 1000, event.reason || "Closed");
-    } catch {}
-  });
-  upstreamWs.addEventListener("close", (event) => {
-    try {
-      serverWs.close(event.code || 1000, event.reason || "Closed");
-    } catch {}
-  });
-
-  return new Response(null, { status: 101, webSocket: clientWs });
-}
-
-async function rerouteRequest(request, targetUrl) {
-  if (isBlockedHostUrl(targetUrl.hostname)) {
-    return new Response("Blocked host.", { status: 403 });
-  }
-
-  const headers = new Headers();
-  for (const name of ["accept", "accept-language", "range", "if-none-match", "if-modified-since", "content-type"]) {
-    const v = request.headers.get(name);
-    if (v) headers.set(name, v);
-  }
-  headers.set("Host", targetUrl.host);
-  headers.set("Referer", targetUrl.origin + "/");
-  headers.set(
-    "User-Agent",
-    request.headers.get("User-Agent") ||
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
   );
-
-  const method = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())
-    ? request.method.toUpperCase()
-    : "GET";
-
-  const init = { method, headers, redirect: "follow" };
-  if (method !== "GET" && method !== "HEAD") {
-    init.body = request.body;
-  }
-
-  let upstream;
-  try {
-    upstream = await fetch(targetUrl.toString(), init);
-  } catch (err) {
-    return new Response("Upstream fetch error: " + err.message, {
-      status: 502,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }
-    });
-  }
-
-  if (upstream.url) {
-    try {
-      const redirected = new URL(upstream.url);
-      if (isBlockedHostUrl(redirected.hostname)) {
-        return new Response("Blocked redirect target.", { status: 403 });
-      }
-      targetUrl = redirected;
-    } catch {}
-  }
-
-  const outHeaders = new Headers();
-  for (const name of ["content-length", "content-range", "accept-ranges", "cache-control", "etag", "last-modified"]) {
-    const v = upstream.headers.get(name);
-    if (v) outHeaders.set(name, v);
-  }
-  outHeaders.delete("content-security-policy");
-  outHeaders.delete("content-security-policy-report-only");
-  outHeaders.delete("x-frame-options");
-  outHeaders.delete("frame-options");
-  outHeaders.delete("cross-origin-resource-policy");
-  outHeaders.set("Access-Control-Allow-Origin", "*");
-
-  const contentType = fixContentType(targetUrl.pathname, upstream.headers.get("Content-Type") || "");
-  outHeaders.set("Content-Type", contentType);
-
-  if (contentType.toLowerCase().includes("text/html")) {
-    const html = await upstream.text();
-    outHeaders.delete("Content-Length");
-    return new Response(rewriteHtml(html, targetUrl), {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: outHeaders
-    });
-  }
-
-  if (contentType.toLowerCase().includes("text/css")) {
-    const css = await upstream.text();
-    outHeaders.delete("Content-Length");
-    return new Response(rewriteCss(css, targetUrl), {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: outHeaders
-    });
-  }
-
-  return new Response(upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: outHeaders
-  });
-}
-
-function resolveTargetFromReferer(request, url) {
-  const refHeader = request.headers.get("Referer") || "";
-  if (!refHeader) return null;
-  try {
-    const refUrl = new URL(refHeader);
-    if (refUrl.origin !== url.origin) return null;
-    const rawTarget = refUrl.searchParams.get("url") || refUrl.searchParams.get("target") || "";
-    const parentTarget = parseTargetUrl(rawTarget);
-    if (!parentTarget) return null;
-    return new URL(url.pathname + url.search, parentTarget.origin);
-  } catch {
-    return null;
-  }
 }
 
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    const clientIp =
+      request.headers.get("CF-Connecting-IP") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
 
     if (url.pathname === "/" || url.pathname === "") {
-      return new Response(getChristmasHTML(), {
+      return new Response(getChristmasBiblePortalHTML(clientIp), {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
@@ -326,364 +264,706 @@ export default {
       });
     }
 
-    if (url.pathname === WS_ROUTE_PATH) {
-      const explicitWs = url.searchParams.get("url") || url.searchParams.get("target") || "";
-      const wsTarget = parseWsTargetUrl(explicitWs);
-      if (!wsTarget) {
-        return new Response("Invalid or blocked WebSocket target URL.", { status: 400 });
-      }
-      return handleWebSocketReroute(request, wsTarget);
+    if (url.pathname === PROXY_PREFIX || url.pathname.startsWith(PROXY_PREFIX + "/")) {
+      const remainder = url.pathname.slice(PROXY_PREFIX.length).replace(/^\/+/, "");
+      const slashIdx = remainder.indexOf("/");
+      const targetKey = slashIdx === -1 ? remainder || DEFAULT_TARGET_KEY : remainder.slice(0, slashIdx);
+      const subPath = slashIdx === -1 ? "/" : remainder.slice(slashIdx);
+      return handleLockedProxy(request, url, targetKey, subPath);
     }
 
-    const explicitRaw = url.searchParams.get("url") || url.searchParams.get("target") || "";
-    const targetUrl = ROUTE_PATHS.includes(url.pathname)
-      ? parseTargetUrl(explicitRaw)
-      : resolveTargetFromReferer(request, url);
-
-    if (targetUrl) {
-      return rerouteRequest(request, targetUrl);
-    }
-
-    if (ROUTE_PATHS.includes(url.pathname)) {
-      return new Response("Missing, invalid, or blocked target URL.", {
-        status: 400,
-        headers: { "Content-Type": "text/plain; charset=utf-8" }
-      });
+    const inferredTarget = detectTargetFromReferer(request);
+    if (inferredTarget) {
+      return handleLockedProxy(request, url, inferredTarget, url.pathname);
     }
 
     return new Response("Not found", { status: 404 });
   }
 };
 
-function getChristmasHTML() {
+async function handleLockedProxy(request, url, targetKey, subPath) {
+  const targetCfg = TARGETS[targetKey];
+  if (!targetCfg) {
+    return new Response("Blocked: Unknown portal target.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain; charset=utf-8" }
+    });
+  }
+
+  let baseUrl;
+  let customMoreUrl = null;
+  if (targetCfg.dynamicFromFirestore) {
+    customMoreUrl = await fetchMoreTargetFromFirestore();
+    if (!customMoreUrl) {
+      return new Response(
+        `No valid website configured in Firestore collection "${OTHER_WEBSITES_COLLECTION}" (doc "${OTHER_WEBSITES_DOC_ID}").`,
+        { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+      );
+    }
+    baseUrl = customMoreUrl;
+  } else {
+    baseUrl = new URL(targetCfg.origin);
+  }
+
+  const allowedHosts = buildAllowedHostsForTarget(targetKey, customMoreUrl);
+  const cleanSubPath = subPath.startsWith("/") ? subPath : "/" + subPath;
+  const joinedPath =
+    baseUrl.pathname && baseUrl.pathname !== "/"
+      ? baseUrl.pathname.replace(/\/+$/, "") + cleanSubPath
+      : cleanSubPath;
+
+  let targetUrl;
+  try {
+    targetUrl = new URL(joinedPath + url.search, baseUrl.origin);
+  } catch {
+    return new Response("Invalid destination", { status: 400 });
+  }
+
+  if (!/^https?:$/i.test(targetUrl.protocol) || isBlockedHost(targetUrl.hostname)) {
+    return new Response("Blocked: Destination not allowed.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain; charset=utf-8" }
+    });
+  }
+
+  const reqHeaders = new Headers();
+  for (const hName of ["accept", "accept-language", "cookie", "content-type", "range", "if-none-match", "if-modified-since"]) {
+    const val = request.headers.get(hName);
+    if (val) reqHeaders.set(hName, val);
+  }
+  reqHeaders.set("Host", targetUrl.host);
+  reqHeaders.set("Referer", baseUrl.origin + "/");
+  reqHeaders.set(
+    "User-Agent",
+    request.headers.get("User-Agent") ||
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  );
+
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  let upstreamRes;
+  try {
+    upstreamRes = await fetch(targetUrl.toString(), {
+      method: request.method,
+      headers: reqHeaders,
+      body: hasBody ? request.body : undefined,
+      redirect: "manual"
+    });
+  } catch (err) {
+    return new Response("Failed to reach target: " + err.message, { status: 502 });
+  }
+
+  if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+    const loc = upstreamRes.headers.get("Location");
+    if (loc) {
+      try {
+        const nextUrl = new URL(loc, targetUrl);
+        if (isBlockedHost(nextUrl.hostname)) {
+          return new Response("Blocked external redirect.", { status: 403 });
+        }
+        const rewrittenLoc = isHostInList(nextUrl.hostname, allowedHosts)
+          ? `${PROXY_PREFIX}/${targetKey}${nextUrl.pathname}${nextUrl.search}`
+          : nextUrl.toString();
+        return new Response(null, {
+          status: upstreamRes.status,
+          headers: { Location: rewrittenLoc }
+        });
+      } catch {
+        return new Response("Blocked invalid redirect.", { status: 403 });
+      }
+    }
+  }
+
+  const resHeaders = new Headers();
+  for (const hName of ["content-type", "content-length", "content-range", "accept-ranges", "cache-control", "etag", "last-modified", "set-cookie"]) {
+    const val = upstreamRes.headers.get(hName);
+    if (val) resHeaders.append(hName, val);
+  }
+  resHeaders.delete("Content-Security-Policy");
+  resHeaders.delete("Content-Security-Policy-Report-Only");
+  resHeaders.delete("X-Frame-Options");
+  resHeaders.delete("Frame-Options");
+  resHeaders.delete("Cross-Origin-Resource-Policy");
+  resHeaders.set("Access-Control-Allow-Origin", "*");
+
+  const contentType = resHeaders.get("Content-Type") || "";
+  if (contentType.toLowerCase().includes("text/html")) {
+    let html = await upstreamRes.text();
+    const routePrefix = `${PROXY_PREFIX}/${targetKey}`;
+    const clientShim = [
+      "<script>",
+      "(function(){",
+      "  const ALLOWED = " + JSON.stringify(allowedHosts) + ";",
+      "  const ROUTE_PREFIX = " + JSON.stringify(routePrefix) + ";",
+      "  const UPSTREAM_ORIGIN = " + JSON.stringify(baseUrl.origin) + ";",
+      "  function isBlocked(u){ return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
+      "  function isAllowedHost(hostname){",
+      "    const h = String(hostname || '').toLowerCase();",
+      "    if(!h || isBlocked(h)) return false;",
+      "    return ALLOWED.some(function(item){ return h === item || h.endsWith('.' + item); });",
+      "  }",
+      "  function mapUrl(u){",
+      "    if(!u || typeof u !== 'string') return u;",
+      "    const t = u.trim();",
+      "    if(!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:')) return u;",
+      "    if(isBlocked(t)) return null;",
+      "    if(t.startsWith(ROUTE_PREFIX + '/')) return t;",
+      "    try{",
+      "      const p = new URL(t, UPSTREAM_ORIGIN);",
+      "      if(isBlocked(p.hostname)) return null;",
+      "      if(p.origin === window.location.origin){",
+      "        if(p.pathname.startsWith(ROUTE_PREFIX + '/')) return p.pathname + p.search;",
+      "        return ROUTE_PREFIX + p.pathname + p.search;",
+      "      }",
+      "      if(isAllowedHost(p.hostname)){",
+      "        return ROUTE_PREFIX + p.pathname + p.search;",
+      "      }",
+      "      return p.toString();",
+      "    }catch(e){ return u; }",
+      "  }",
+      "  function prefixRoute(r){",
+      "    if(typeof r !== 'string') return r;",
+      "    if(r.startsWith(ROUTE_PREFIX)) return r;",
+      "    if(r.startsWith('/')) return ROUTE_PREFIX + r;",
+      "    return r;",
+      "  }",
+      "  const origPushState = history.pushState;",
+      "  history.pushState = function(state, title, url){",
+      "    return origPushState.call(this, state, title, prefixRoute(url));",
+      "  };",
+      "  const origReplaceState = history.replaceState;",
+      "  history.replaceState = function(state, title, url){",
+      "    return origReplaceState.call(this, state, title, prefixRoute(url));",
+      "  };",
+      "  const origSetAttribute = Element.prototype.setAttribute;",
+      "  Element.prototype.setAttribute = function(name, value){",
+      "    if(String(name).toLowerCase() === 'src' || String(name).toLowerCase() === 'href'){",
+      "      const mapped = mapUrl(value);",
+      "      if(mapped) return origSetAttribute.call(this, name, mapped);",
+      "    }",
+      "    return origSetAttribute.apply(this, arguments);",
+      "  };",
+      "  const origFetch = window.fetch;",
+      "  if(origFetch){",
+      "    window.fetch = function(input, init){",
+      "      const raw = typeof input === 'string' ? input : (input && input.url) || '';",
+      "      const mapped = mapUrl(raw);",
+      "      if(mapped === null) return Promise.reject(new Error('Blocked host'));",
+      "      if(mapped && mapped !== raw){",
+      "        if(typeof input === 'string') return origFetch.call(this, mapped, init);",
+      "        return origFetch.call(this, new Request(mapped, input), init);",
+      "      }",
+      "      return origFetch.apply(this, arguments);",
+      "    };",
+      "  }",
+      "  const origOpen = XMLHttpRequest.prototype.open;",
+      "  XMLHttpRequest.prototype.open = function(method, u){",
+      "    const mapped = mapUrl(u);",
+      "    if(mapped === null) return;",
+      "    const args = Array.prototype.slice.call(arguments);",
+      "    if(mapped && mapped !== u) args[1] = mapped;",
+      "    return origOpen.apply(this, args);",
+      "  };",
+      "  window.open = function(u){",
+      "    const mapped = mapUrl(u);",
+      "    if(mapped) window.location.href = mapped;",
+      "    return null;",
+      "  };",
+      "  document.addEventListener('click', function(e){",
+      "    const a = e.target.closest('a[href]');",
+      "    if(!a) return;",
+      "    const mapped = mapUrl(a.getAttribute('href'));",
+      "    if(mapped === null){",
+      "      e.preventDefault();",
+      "      e.stopImmediatePropagation();",
+      "      return;",
+      "    }",
+      "    if(mapped && mapped !== a.getAttribute('href')){",
+      "      e.preventDefault();",
+      "      window.location.href = mapped;",
+      "    }",
+      "  }, true);",
+      "})();",
+      "</" + "script>"
+    ].join("");
+
+    html = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
+    html = rewriteHtmlAttributes(html, targetKey, targetUrl.toString(), allowedHosts);
+
+    if (/<head[^>]*>/i.test(html)) {
+      html = html.replace(/<head[^>]*>/i, (m) => m + clientShim);
+    } else {
+      html = clientShim + html;
+    }
+
+    resHeaders.delete("Content-Length");
+    return new Response(html, {
+      status: upstreamRes.status,
+      statusText: upstreamRes.statusText,
+      headers: resHeaders
+    });
+  }
+
+  return new Response(upstreamRes.body, {
+    status: upstreamRes.status,
+    statusText: upstreamRes.statusText,
+    headers: resHeaders
+  });
+}
+
+function getChristmasBiblePortalHTML(clientIp) {
+  const booksJson = JSON.stringify([
+    { id: "genesis", name: "Genesis", chapters: 50 },
+    { id: "exodus", name: "Exodus", chapters: 40 },
+    { id: "leviticus", name: "Leviticus", chapters: 27 },
+    { id: "numbers", name: "Numbers", chapters: 36 },
+    { id: "deuteronomy", name: "Deuteronomy", chapters: 34 },
+    { id: "joshua", name: "Joshua", chapters: 24 },
+    { id: "judges", name: "Judges", chapters: 21 },
+    { id: "ruth", name: "Ruth", chapters: 4 },
+    { id: "1-samuel", name: "1 Samuel", chapters: 31 },
+    { id: "2-samuel", name: "2 Samuel", chapters: 24 },
+    { id: "1-kings", name: "1 Kings", chapters: 22 },
+    { id: "2-kings", name: "2 Kings", chapters: 25 },
+    { id: "1-chronicles", name: "1 Chronicles", chapters: 29 },
+    { id: "2-chronicles", name: "2 Chronicles", chapters: 36 },
+    { id: "ezra", name: "Ezra", chapters: 10 },
+    { id: "nehemiah", name: "Nehemiah", chapters: 13 },
+    { id: "esther", name: "Esther", chapters: 10 },
+    { id: "job", name: "Job", chapters: 42 },
+    { id: "psalms", name: "Psalms", chapters: 150 },
+    { id: "proverbs", name: "Proverbs", chapters: 31 },
+    { id: "ecclesiastes", name: "Ecclesiastes", chapters: 12 },
+    { id: "song-of-solomon", name: "Song of Solomon", chapters: 8 },
+    { id: "isaiah", name: "Isaiah", chapters: 66 },
+    { id: "jeremiah", name: "Jeremiah", chapters: 52 },
+    { id: "lamentations", name: "Lamentations", chapters: 5 },
+    { id: "ezekiel", name: "Ezekiel", chapters: 48 },
+    { id: "daniel", name: "Daniel", chapters: 12 },
+    { id: "hosea", name: "Hosea", chapters: 14 },
+    { id: "joel", name: "Joel", chapters: 3 },
+    { id: "amos", name: "Amos", chapters: 9 },
+    { id: "obadiah", name: "Obadiah", chapters: 1 },
+    { id: "jonah", name: "Jonah", chapters: 4 },
+    { id: "micah", name: "Micah", chapters: 7 },
+    { id: "nahum", name: "Nahum", chapters: 3 },
+    { id: "habakkuk", name: "Habakkuk", chapters: 3 },
+    { id: "zephaniah", name: "Zephaniah", chapters: 3 },
+    { id: "haggai", name: "Haggai", chapters: 2 },
+    { id: "zechariah", name: "Zechariah", chapters: 14 },
+    { id: "malachi", name: "Malachi", chapters: 4 },
+    { id: "matthew", name: "Matthew", chapters: 28 },
+    { id: "mark", name: "Mark", chapters: 16 },
+    { id: "luke", name: "Luke", chapters: 24 },
+    { id: "john", name: "John", chapters: 21 },
+    { id: "acts", name: "Acts", chapters: 28 },
+    { id: "romans", name: "Romans", chapters: 16 },
+    { id: "1-corinthians", name: "1 Corinthians", chapters: 16 },
+    { id: "2-corinthians", name: "2 Corinthians", chapters: 13 },
+    { id: "galatians", name: "Galatians", chapters: 6 },
+    { id: "ephesians", name: "Ephesians", chapters: 6 },
+    { id: "philippians", name: "Philippians", chapters: 4 },
+    { id: "colossians", name: "Colossians", chapters: 4 },
+    { id: "1-thessalonians", name: "1 Thessalonians", chapters: 5 },
+    { id: "2-thessalonians", name: "2 Thessalonians", chapters: 3 },
+    { id: "1-timothy", name: "1 Timothy", chapters: 6 },
+    { id: "2-timothy", name: "2 Timothy", chapters: 4 },
+    { id: "titus", name: "Titus", chapters: 3 },
+    { id: "philemon", name: "Philemon", chapters: 1 },
+    { id: "hebrews", name: "Hebrews", chapters: 13 },
+    { id: "james", name: "James", chapters: 5 },
+    { id: "1-peter", name: "1 Peter", chapters: 5 },
+    { id: "2-peter", name: "2 Peter", chapters: 3 },
+    { id: "1-john", name: "1 John", chapters: 5 },
+    { id: "2-john", name: "2 John", chapters: 1 },
+    { id: "3-john", name: "3 John", chapters: 1 },
+    { id: "jude", name: "Jude", chapters: 1 },
+    { id: "revelation", name: "Revelation", chapters: 22 }
+  ]);
+
+  const targetListJson = JSON.stringify(
+    Object.entries(TARGETS).map(([key, cfg]) => ({
+      key,
+      label: cfg.label,
+      note: cfg.note || "",
+      url: `${PROXY_PREFIX}/${key}/`
+    }))
+  );
+
   return [
     "<!DOCTYPE html>",
     '<html lang="en">',
     "<head>",
     '  <meta charset="UTF-8" />',
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
-    "  <title>Christmas</title>",
+    "  <title>Christmas Bible</title>",
     "  <style>",
-    "    :root { --bg: #0b1410; --surface: #12221b; --surface-2: #193026; --text: #f3f7f4; --muted: #a3bdb0; --accent: #ef4444; --gold: #facc15; --pine: #22c55e; --border: #254235; }",
-    "    * { box-sizing: border-box; }",
-    "    body { margin: 0; min-height: 100dvh; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at top, #183226 0%, var(--bg) 70%); color: var(--text); display: flex; flex-direction: column; }",
-    "    header { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.75rem 1rem; background: rgba(18, 34, 27, 0.96); border-bottom: 1px solid var(--border); }",
-    "    .brand { font-weight: 900; letter-spacing: 0.08em; color: var(--gold); font-size: 1.05rem; }",
-    "    .top-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }",
-    "    button, select { min-height: 36px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.85rem; font-weight: 600; padding: 0.35rem 0.7rem; cursor: pointer; }",
-    "    button:hover { border-color: var(--gold); color: var(--gold); }",
-    "    button.active-tab { background: var(--accent); color: #fff; border-color: var(--accent); }",
-    "    .site-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.55rem 1rem; background: #0e1a15; border-bottom: 1px solid var(--border); }",
-    "    .site-pill { min-height: 30px; padding: 0.2rem 0.65rem; font-size: 0.8rem; border-radius: 999px; }",
-    "    main { flex: 1; display: flex; flex-direction: column; min-height: 0; }",
-    "    .panel { display: none; flex: 1; flex-direction: column; padding: 1rem; max-width: 1200px; width: 100%; margin: 0 auto; gap: 0.9rem; }",
-    "    .panel.active { display: flex; }",
-    "    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 0.8rem; }",
-    "    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }",
-    "    .card-title { margin: 0 0 0.25rem; font-size: 0.96rem; font-weight: 700; color: var(--gold); }",
-    "    .card-sub { font-size: 0.75rem; color: var(--muted); word-break: break-all; }",
-    "    .card-warn { font-size: 0.75rem; color: var(--gold); font-weight: 600; margin-top: 0.35rem; }",
-    "    .cdn-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem 1rem; }",
-    "    .cdn-badge { color: var(--pine); font-weight: 700; }",
-    "    #stagePanel { display: none; flex: 1; flex-direction: column; min-height: calc(100dvh - 96px); }",
-    "    #stagePanel.active { display: flex; }",
-    "    .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }",
-    "    #stageNote { font-size: 0.8rem; color: var(--gold); }",
-    "    #stageViewport { flex: 1; width: 100%; overflow: auto; padding: 12px 16px 72px; background: #09100d; }",
-    "    #dock { position: fixed; bottom: 14px; right: 14px; z-index: 60; display: flex; gap: 0.45rem; }",
+    "    :root { --bg: #0b1510; --surface: #12241b; --surface-2: #183024; --text: #f1f7f3; --muted: #9eb9ab; --accent: #facc15; --crimson: #ef4444; --pine: #22c55e; --border: #254636; --danger: #ef4444; --warn: #f59e0b; }",
+    "    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }",
+    '    body { margin: 0; min-height: 100dvh; font-family: Georgia, "Times New Roman", serif; background: radial-gradient(circle at top, #173326 0%, var(--bg) 72%); color: var(--text); line-height: 1.75; }',
+    "    #readerView { display: block; }",
+    "    #readerView.hidden { display: none; }",
+    "    header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.8rem 1rem; background: rgba(18, 36, 27, 0.96); border-bottom: 1px solid var(--border); font-family: system-ui, -apple-system, sans-serif; }",
+    "    .brand { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.08em; color: var(--accent); }",
+    "    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; width: 100%; }",
+    "    select, input, button { min-height: 44px; background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 16px; }",
+    "    select { flex: 1 1 120px; }",
+    "    #filterInput { flex: 2 1 180px; }",
+    "    select:focus, input:focus { outline: none; border-color: var(--accent); }",
+    "    button { cursor: pointer; border-color: var(--accent); color: var(--accent); font-weight: 600; touch-action: manipulation; transition: background 0.15s; }",
+    "    button:hover, button:active { background: rgba(250, 204, 21, 0.16); }",
+    "    main { max-width: 760px; margin: 1.25rem auto; padding: 0 1rem calc(4.5rem + env(safe-area-inset-bottom)); }",
+    "    .chapter-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; margin-bottom: 1rem; }",
+    "    h1 { margin: 0; font-weight: 400; font-size: 1.55rem; color: var(--accent); }",
+    "    .nav-btns { display: flex; gap: 0.45rem; font-family: system-ui, sans-serif; }",
+    "    .nav-btns button { min-height: 40px; padding: 0.35rem 0.75rem; font-size: 14px; }",
+    "    .verse { margin: 0.45rem 0; padding: 0.4rem 0.55rem; border-radius: 6px; cursor: pointer; transition: background 0.12s; }",
+    "    .verse:hover, .verse:active { background: rgba(255, 255, 255, 0.05); }",
+    "    .verse-num { font-family: system-ui, sans-serif; font-size: 0.74rem; font-weight: 600; color: var(--accent); vertical-align: super; margin-right: 0.4rem; user-select: none; }",
+    "    #portalView { display: none; position: fixed; inset: 0; width: 100%; height: 100dvh; background: var(--bg); z-index: 50; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }",
+    "    #portalView.active { display: block; }",
+    "    #gamesHubView { display: none; position: fixed; inset: 0; width: 100%; height: 100dvh; background: var(--bg); z-index: 55; overflow-y: auto; padding: 1.25rem 1rem 5rem; font-family: system-ui, -apple-system, sans-serif; }",
+    "    #gamesHubView.active { display: block; }",
+    "    .hub-wrap { max-width: 1120px; margin: 0 auto; }",
+    "    .hub-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1rem; }",
+    "    .hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 0.8rem; }",
+    "    .hub-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }",
+    "    .hub-card h3 { margin: 0 0 0.25rem; font-size: 0.96rem; color: var(--accent); }",
+    "    .hub-meta { font-size: 0.75rem; color: var(--muted); word-break: break-all; }",
+    "    .hub-warn { font-size: 0.75rem; color: var(--accent); font-weight: 600; margin-top: 0.3rem; }",
+    "    #namePromptBox, #warningScreen { display: none; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1.25rem; background: radial-gradient(circle at top, #183326 0%, #0b1510 72%); }",
+    "    #namePromptBox.active, #warningScreen.active { display: flex; }",
+    "    .warning-card { width: 100%; max-width: 480px; background: var(--surface); border: 1px solid var(--warn); border-radius: 14px; padding: 1.5rem; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }",
+    "    .warning-badge { display: inline-block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); padding: 0.25rem 0.6rem; border-radius: 999px; margin-bottom: 0.75rem; }",
+    "    .warning-card h2 { margin: 0 0 0.6rem; font-size: 1.3rem; color: var(--text); }",
+    "    .warning-card p { margin: 0 0 1.25rem; font-size: 0.92rem; color: var(--muted); line-height: 1.55; }",
+    "    .warning-actions { display: flex; flex-direction: column; gap: 0.65rem; }",
+    "    #acceptTermsBtn, #nameSubmitBtn { background: var(--accent); color: #0b1510; border-color: var(--accent); font-size: 15px; }",
+    "    #cancelWarningBtn, #nameCancelBtn { background: transparent; color: var(--muted); border-color: var(--border); font-size: 14px; }",
+    "    #targetFrame { display: none; width: 100%; height: 100%; border: none; background: #ffffff; }",
+    "    #targetFrame.active { display: block; }",
+    "    #dock { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); z-index: 2147483647; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }",
+    "    #targetSelect, #cdnSelect { min-height: 42px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(18, 36, 27, 0.95); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; }",
+    "    .dock-btn { min-height: 42px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(18, 36, 27, 0.95); color: var(--accent); font-family: system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); touch-action: manipulation; }",
+    "    #banScreen { display: none; position: fixed; inset: 0; z-index: 2147483647; background: rgba(11, 21, 16, 0.98); align-items: center; justify-content: center; padding: 1.25rem; font-family: system-ui, -apple-system, sans-serif; }",
+    "    #banScreen.active { display: flex; }",
+    "    .ban-card { width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--danger); border-radius: 14px; padding: 1.5rem; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75); }",
+    "    .ban-card h2 { margin: 0 0 0.6rem; font-size: 1.25rem; color: var(--danger); }",
+    "    .ban-card p { margin: 0; font-size: 0.95rem; color: var(--text); line-height: 1.55; }",
+    "    .gate-err { color: var(--danger); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.5rem; }",
+    "    @media (min-width: 640px) {",
+    "      header { padding: 0.9rem 1.75rem; }",
+    "      .controls { width: auto; }",
+    "      select, input, button { font-size: 0.9rem; min-height: 38px; }",
+    "      main { margin: 2.25rem auto; padding: 0 1.5rem 5rem; }",
+    "      h1 { font-size: 1.85rem; }",
+    "      .warning-actions { flex-direction: row-reverse; }",
+    "      .warning-actions button { flex: 1; }",
+    "    }",
     "  </style>",
     "</head>",
     "<body>",
-    "  <header>",
-    '    <div class="brand">CHRISTMAS</div>',
-    '    <div class="top-tabs">',
-    '      <button id="tabSitesBtn" class="active-tab" type="button">12 Sites</button>',
-    '      <button id="tabGamesBtn" type="button">Games (Multi-CDN)</button>',
-    '      <button id="tabStageBtn" type="button">Active View</button>',
+    '  <div id="banScreen" role="alertdialog" aria-modal="true">',
+    '    <div class="ban-card">',
+    "      <h2>Access Denied</h2>",
+    "      <p>You have been banned from this website due to not complying with the terms and conditions.</p>",
     "    </div>",
-    "  </header>",
-    '  <div class="site-bar" id="quickSitesBar"></div>',
-    "  <main>",
-    '    <section id="sitesPanel" class="panel active">',
-    '      <div class="grid" id="sitesGrid"></div>',
-    "    </section>",
-    '    <section id="gamesPanel" class="panel">',
-    '      <div class="cdn-row">',
-    "        <div>",
-    '          <span>Active CDN: </span><span id="activeCdnLabel" class="cdn-badge">jsDelivr</span>',
-    '          <span id="cdnTestStatus" style="margin-left:0.6rem;font-size:0.8rem;color:var(--muted)">Auto CDN switcher ready</span>',
+    "  </div>",
+    '  <div id="readerView">',
+    "    <header>",
+    '      <div class="brand">CHRISTMAS BIBLE</div>',
+    '      <div class="controls">',
+    '        <select id="bookSelect" aria-label="Book"></select>',
+    '        <select id="chapterSelect" aria-label="Chapter"></select>',
+    '        <input id="filterInput" type="search" placeholder="Filter verses..." aria-label="Filter verses" />',
+    "      </div>",
+    "    </header>",
+    "    <main>",
+    '      <div class="chapter-header">',
+    '        <h1 id="passageTitle">Genesis 1</h1>',
+    '        <div class="nav-btns">',
+    '          <button id="prevChap" type="button">&larr; Prev</button>',
+    '          <button id="nextChap" type="button">Next &rarr;</button>',
     "        </div>",
-    '        <div style="display:flex;gap:0.45rem;flex-wrap:wrap">',
-    '          <select id="cdnModeSelect" aria-label="CDN Mode">',
+    "      </div>",
+    '      <div id="versesContainer">Loading scripture...</div>',
+    "    </main>",
+    "  </div>",
+    '  <div id="gamesHubView" aria-label="Games Multi-CDN Hub">',
+    '    <div class="hub-wrap">',
+    '      <div class="hub-top">',
+    "        <div>",
+    '          <strong style="color:var(--accent)">Christmas Games Hub (Multi-CDN)</strong>',
+    '          <div id="cdnStatusLine" class="hub-meta">Active CDN: jsDelivr — Auto switcher ready</div>',
+    "        </div>",
+    '        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">',
+    '          <select id="cdnSelect" aria-label="CDN Switcher">',
     '            <option value="auto">Auto CDN Switcher</option>',
     '            <option value="jsdelivr">jsDelivr (cdn.jsdelivr.net)</option>',
     '            <option value="fastly">Fastly (fastly.jsdelivr.net)</option>',
     '            <option value="gcore">Gcore (gcore.jsdelivr.net)</option>',
     '            <option value="githubRaw">GitHub Raw</option>',
     "          </select>",
-    '          <button id="testCdnsBtn" type="button">Switch / Test CDNs</button>',
+    '          <button id="switchCdnNowBtn" type="button">Switch CDN</button>',
+    '          <button id="closeGamesHubBtn" type="button">Back</button>',
     "        </div>",
     "      </div>",
-    '      <div class="grid" id="gamesGrid"></div>',
-    "    </section>",
-    '    <section id="stagePanel">',
-    '      <div class="stage-bar">',
-    '        <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap">',
-    '          <strong id="stageTitle">Loaded View</strong>',
-    '          <span id="stageNote"></span>',
-    "        </div>",
-    '        <div style="display:flex;gap:0.4rem">',
-    '          <button id="stageReloadBtn" type="button">Reload</button>',
-    '          <button id="stageHomeBtn" type="button">Back to Sites</button>',
-    "        </div>",
-    "      </div>",
-    '      <div id="stageViewport"></div>',
-    "    </section>",
-    "  </main>",
-    '  <div id="dock">',
-    '    <button id="dockSitesBtn" type="button">Sites</button>',
-    '    <button id="dockGamesBtn" type="button">Games</button>',
-    '    <button id="dockFullBtn" type="button">Fullscreen</button>',
+    '      <div class="hub-grid" id="gamesHubGrid"></div>',
+    "    </div>",
     "  </div>",
+    '  <div id="portalView" aria-label="Embedded Portal">',
+    '    <div id="namePromptBox" role="dialog" aria-modal="true" aria-labelledby="namePromptTitle">',
+    '      <div class="warning-card" style="border-color:var(--accent)">',
+    '        <div class="warning-badge" style="color:var(--accent);background:rgba(250,204,21,0.14);border-color:rgba(250,204,21,0.4)">Verification</div>',
+    '        <h2 id="namePromptTitle">Enter Your Name</h2>',
+    "        <p>Please enter your name before continuing. Your name will be tied to your connection IP.</p>",
+    '        <form id="namePromptForm" class="warning-actions" style="flex-direction:column">',
+    '          <input id="portalNameInput" type="text" maxlength="60" placeholder="Your name" required />',
+    '          <div class="warning-actions">',
+    '            <button id="nameSubmitBtn" type="submit">Continue</button>',
+    '            <button id="nameCancelBtn" type="button">Back to Bible</button>',
+    "          </div>",
+    "        </form>",
+    '        <div id="portalNameErr" class="gate-err"></div>',
+    "      </div>",
+    "    </div>",
+    '    <div id="warningScreen" role="dialog" aria-modal="true" aria-labelledby="warningTitle">',
+    '      <div class="warning-card">',
+    '        <div class="warning-badge">Warning</div>',
+    '        <h2 id="warningTitle">External Content Notice</h2>',
+    '        <p id="warningDetail">You are about to load an allowed external resource. Please review and accept the terms and conditions before continuing.</p>',
+    '        <div class="warning-actions">',
+    '          <button id="acceptTermsBtn" type="button">I Accept Terms and Conditions</button>',
+    '          <button id="cancelWarningBtn" type="button">Back to Bible</button>',
+    "        </div>",
+    "      </div>",
+    "    </div>",
+    '    <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; clipboard-read; clipboard-write; xr-spatial-tracking; gamepad; fullscreen" allowfullscreen></iframe>',
+    '    <div id="dock">',
+    '      <select id="targetSelect" aria-label="Portal Destination"></select>',
+    '      <button id="gamesHubBtn" class="dock-btn" type="button">Games</button>',
+    '      <button id="bibleBtn" class="dock-btn" type="button">Bible</button>',
+    '      <button id="reloadBtn" class="dock-btn" type="button">Reload</button>',
+    '      <button id="fullscreenBtn" class="dock-btn" type="button">Fullscreen</button>',
+    "    </div>",
+    "  </div>",
+    '  <script type="module">',
+    '    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";',
+    '    import { getFirestore, doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";',
+    "    const FIREBASE_CONFIG = " + JSON.stringify(FIREBASE_CONFIG) + ";",
+    "    const CLIENT_IP = " + JSON.stringify(clientIp) + ";",
+    "    let db = null;",
+    "    try { db = getFirestore(initializeApp(FIREBASE_CONFIG)); } catch {}",
+    '    const banScreen = document.getElementById("banScreen");',
+    '    const readerView = document.getElementById("readerView");',
+    '    const portalView = document.getElementById("portalView");',
+    '    const gamesHubView = document.getElementById("gamesHubView");',
+    '    const namePromptBox = document.getElementById("namePromptBox");',
+    '    const warningScreen = document.getElementById("warningScreen");',
+    '    const targetFrame = document.getElementById("targetFrame");',
+    '    const warningDetail = document.getElementById("warningDetail");',
+    '    const namePromptForm = document.getElementById("namePromptForm");',
+    '    const portalNameInput = document.getElementById("portalNameInput");',
+    '    const portalNameErr = document.getElementById("portalNameErr");',
+    "    function isBlocked(u) { return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
+    "    function showBanScreen() {",
+    "      targetFrame.classList.remove('active');",
+    "      targetFrame.src = '';",
+    "      gamesHubView.classList.remove('active');",
+    "      banScreen.classList.add('active');",
+    "    }",
+    "    async function isIpBanned(ip) {",
+    "      if (!db || !ip || ip === 'unknown') return false;",
+    "      try {",
+    "        const directSnap = await getDoc(doc(db, 'banned_users', ip));",
+    "        if (directSnap.exists()) return true;",
+    "        const encodedSnap = await getDoc(doc(db, 'banned_users', encodeURIComponent(ip)));",
+    "        if (encodedSnap.exists()) return true;",
+    "        const qSnap = await getDocs(query(collection(db, 'banned_users'), where('ip', '==', ip)));",
+    "        return !qSnap.empty;",
+    "      } catch { return false; }",
+    "    }",
+    "    window.handleLuke54Trigger = async function() {",
+    "      readerView.classList.add('hidden');",
+    "      gamesHubView.classList.remove('active');",
+    "      portalView.classList.add('active');",
+    "      namePromptBox.classList.remove('active');",
+    "      warningScreen.classList.remove('active');",
+    "      targetFrame.classList.remove('active');",
+    "      targetFrame.src = '';",
+    "      if (await isIpBanned(CLIENT_IP)) { showBanScreen(); return; }",
+    "      const localName = (localStorage.getItem('portal_user_name') || '').trim();",
+    "      if (!localName) { namePromptBox.classList.add('active'); portalNameInput.focus(); return; }",
+    "      window.openPortalAfterGate();",
+    "    };",
+    "    namePromptForm.addEventListener('submit', async function(e) {",
+    "      e.preventDefault();",
+    "      const entered = (portalNameInput.value || '').trim();",
+    "      if (!entered) { portalNameErr.textContent = 'Please enter your name.'; return; }",
+    "      localStorage.setItem('portal_user_name', entered);",
+    "      if (db && CLIENT_IP && CLIENT_IP !== 'unknown') {",
+    "        try { await setDoc(doc(db, 'portal_users', encodeURIComponent(CLIENT_IP)), { name: entered, ip: CLIENT_IP, updatedAt: serverTimestamp() }, { merge: true }); } catch {}",
+    "      }",
+    "      namePromptBox.classList.remove('active');",
+    "      window.openPortalAfterGate();",
+    "    });",
+    "    document.getElementById('nameCancelBtn').addEventListener('click', function() {",
+    "      namePromptBox.classList.remove('active');",
+    "      portalView.classList.remove('active');",
+    "      readerView.classList.remove('hidden');",
+    "    });",
+    "  </" + "script>",
     "  <script>",
     "    (function () {",
-    "      const SITES = " + JSON.stringify(HARDCODED_SITES) + ";",
-    '      const BLOCKED_HOSTS = ["2610moon.firebaseapp.com"];',
-    "      const CDN_PROVIDERS = {",
+    "      const BOOKS = " + booksJson + ";",
+    "      const TARGETS_LIST = " + targetListJson + ";",
+    "      const CDN_MAP = {",
     '        jsdelivr: { name: "jsDelivr", fmt: (o, r, b, p) => "https://cdn.jsdelivr.net/gh/" + o + "/" + r + "@" + b + "/" + p },',
     '        fastly: { name: "Fastly jsDelivr", fmt: (o, r, b, p) => "https://fastly.jsdelivr.net/gh/" + o + "/" + r + "@" + b + "/" + p },',
     '        gcore: { name: "Gcore jsDelivr", fmt: (o, r, b, p) => "https://gcore.jsdelivr.net/gh/" + o + "/" + r + "@" + b + "/" + p },',
     '        githubRaw: { name: "GitHub Raw", fmt: (o, r, b, p) => "https://raw.githubusercontent.com/" + o + "/" + r + "/" + b + "/" + p }',
     "      };",
     '      const CDN_ORDER = ["jsdelivr", "fastly", "gcore", "githubRaw"];',
-    "      const GAMES = [",
+    "      const GAMES_LIST = [",
     '        { title: "Doodle Cricket", directUrl: "https://doodlecricket.github.io/", note: "" },',
     '        { title: "CloudMoon", directUrl: "https://cloudmoon-project.hjass2865.workers.dev/", note: "Requires mobile data connection; never streams from 2610moon.firebaseapp.com." },',
-    '        { title: "1942 (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/1942.html" },',
-    '        { title: "1v1.LOL (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/1v1lol.html" },',
-    '        { title: "2048 (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/2048.html" },',
-    '        { title: "2048 Cupcakes (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/2048cupcakes.html" },',
-    '        { title: "8 Ball Pool (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/8ballpool.html" },',
-    '        { title: "ADOFAI (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/ADOFAI.html" },',
-    '        { title: "Ado Car Drifter (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/AdoCarDrifter.html" },',
-    '        { title: "Among Us (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Amongus.html" },',
-    '        { title: "Aquapark (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Aquapark.html" },',
-    '        { title: "Attack Hole (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Attackhole.html" },',
-    '        { title: "BBB Games (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/BBBgames.html" },',
-    '        { title: "Backrooms (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Backrooms.html" },',
-    '        { title: "Basketball Stars (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Basketballstars.html" },',
-    '        { title: "Battle Sim (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Battlesim.html" },',
-    '        { title: "BitLife (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Bitlife.html" },',
-    '        { title: "Real Survival Not Fake (OctoArcade)", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/RealSurvivalNotFake.html" },',
+    '        { title: "1942", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/1942.html" },',
+    '        { title: "1v1.LOL", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/1v1lol.html" },',
+    '        { title: "2048", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/2048.html" },',
+    '        { title: "2048 Cupcakes", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/2048cupcakes.html" },',
+    '        { title: "8 Ball Pool", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/8ballpool.html" },',
+    '        { title: "ADOFAI", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/ADOFAI.html" },',
+    '        { title: "Ado Car Drifter", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/AdoCarDrifter.html" },',
+    '        { title: "Among Us", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Amongus.html" },',
+    '        { title: "Aquapark", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Aquapark.html" },',
+    '        { title: "Attack Hole", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Attackhole.html" },',
+    '        { title: "BBB Games", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/BBBgames.html" },',
+    '        { title: "Backrooms", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Backrooms.html" },',
+    '        { title: "Basketball Stars", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Basketballstars.html" },',
+    '        { title: "Battle Sim", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Battlesim.html" },',
+    '        { title: "BitLife", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/Bitlife.html" },',
+    '        { title: "Real Survival Not Fake", owner: "CalcSolver", repo: "OctoArcade", branch: "main", path: "Games/RealSurvivalNotFake.html" },',
     '        { title: "3D Bowling (index.html)", owner: "CalcSolver", repo: "youtube-playables", branch: "main", path: "3d-bowling/index.html" },',
     '        { title: "8 Ball Classic (index.html)", owner: "CalcSolver", repo: "youtube-playables", branch: "main", path: "8-ball-classic/index.html" },',
     '        { title: "99 Balls 3D (index.html)", owner: "CalcSolver", repo: "youtube-playables", branch: "main", path: "99-balls-3d/index.html" },',
     '        { title: "Amaze (index.html)", owner: "CalcSolver", repo: "youtube-playables", branch: "main", path: "amaze/index.html" },',
     '        { title: "Angry Birds Showdown (index.html)", owner: "CalcSolver", repo: "youtube-playables", branch: "main", path: "angry-birds-showdown/index.html" }',
     "      ];",
-    '      const tabSitesBtn = document.getElementById("tabSitesBtn");',
-    '      const tabGamesBtn = document.getElementById("tabGamesBtn");',
-    '      const tabStageBtn = document.getElementById("tabStageBtn");',
-    '      const sitesPanel = document.getElementById("sitesPanel");',
-    '      const gamesPanel = document.getElementById("gamesPanel");',
-    '      const stagePanel = document.getElementById("stagePanel");',
-    '      const stageViewport = document.getElementById("stageViewport");',
-    '      const stageTitle = document.getElementById("stageTitle");',
-    '      const stageNote = document.getElementById("stageNote");',
-    '      const quickSitesBar = document.getElementById("quickSitesBar");',
-    '      const sitesGrid = document.getElementById("sitesGrid");',
-    '      const gamesGrid = document.getElementById("gamesGrid");',
-    '      const cdnModeSelect = document.getElementById("cdnModeSelect");',
-    '      const activeCdnLabel = document.getElementById("activeCdnLabel");',
-    '      const cdnTestStatus = document.getElementById("cdnTestStatus");',
+    '      const bookSelect = document.getElementById("bookSelect");',
+    '      const chapterSelect = document.getElementById("chapterSelect");',
+    '      const filterInput = document.getElementById("filterInput");',
+    '      const passageTitle = document.getElementById("passageTitle");',
+    '      const versesContainer = document.getElementById("versesContainer");',
+    '      const prevChap = document.getElementById("prevChap");',
+    '      const nextChap = document.getElementById("nextChap");',
+    '      const readerView = document.getElementById("readerView");',
+    '      const portalView = document.getElementById("portalView");',
+    '      const gamesHubView = document.getElementById("gamesHubView");',
+    '      const warningScreen = document.getElementById("warningScreen");',
+    '      const warningDetail = document.getElementById("warningDetail");',
+    '      const acceptTermsBtn = document.getElementById("acceptTermsBtn");',
+    '      const cancelWarningBtn = document.getElementById("cancelWarningBtn");',
+    '      const targetFrame = document.getElementById("targetFrame");',
+    '      const targetSelect = document.getElementById("targetSelect");',
+    '      const cdnSelect = document.getElementById("cdnSelect");',
+    '      const cdnStatusLine = document.getElementById("cdnStatusLine");',
+    '      const gamesHubGrid = document.getElementById("gamesHubGrid");',
+    "      let currentVerses = [];",
+    "      let currentBook = BOOKS[0];",
+    "      let currentChapter = 1;",
+    "      let termsAccepted = false;",
     "      let rankedCdns = [...CDN_ORDER];",
-    '      let currentCdnKey = "jsdelivr";',
-    "      let currentOrigin = 'https://larpgpt.com/';",
-    "      let lastReloadFn = null;",
-    "      function isBlocked(u) { const s = String(u || '').toLowerCase(); return BLOCKED_HOSTS.some((h) => s.includes(h)); }",
-    "      function showPanel(which) {",
-    '        sitesPanel.classList.remove("active");',
-    '        gamesPanel.classList.remove("active");',
-    '        stagePanel.classList.remove("active");',
-    '        tabSitesBtn.classList.remove("active-tab");',
-    '        tabGamesBtn.classList.remove("active-tab");',
-    '        tabStageBtn.classList.remove("active-tab");',
-    '        if (which === "sites") { sitesPanel.classList.add("active"); tabSitesBtn.classList.add("active-tab"); }',
-    '        else if (which === "games") { gamesPanel.classList.add("active"); tabGamesBtn.classList.add("active-tab"); }',
-    '        else { stagePanel.classList.add("active"); tabStageBtn.classList.add("active-tab"); }',
+    '      let activeCdnKey = "jsdelivr";',
+    "      let customFrameUrl = null;",
+    "      function isBlockedUrl(u) { return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
+    "      TARGETS_LIST.forEach((t) => {",
+    "        const opt = document.createElement('option');",
+    "        opt.value = t.url;",
+    "        opt.textContent = t.label;",
+    "        targetSelect.appendChild(opt);",
+    "      });",
+    "      function getSelectedTargetObj() {",
+    "        return TARGETS_LIST.find((t) => t.url === targetSelect.value) || TARGETS_LIST[0];",
     "      }",
-    "      function toProxiedHttp(rawUrl) {",
-    "        if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;",
-    "        const t = rawUrl.trim();",
-    "        if (!t || t.startsWith('#') || t.startsWith('data:') || t.startsWith('blob:') || t.startsWith('javascript:')) return rawUrl;",
-    "        if (isBlocked(t)) return 'about:blank';",
-    "        if (t.startsWith('/route?') || t.startsWith('/ws-route?')) return t;",
-    "        try {",
-    "          const res = new URL(t, currentOrigin);",
-    "          if (isBlocked(res.hostname)) return 'about:blank';",
-    "          if (/^wss?:$/i.test(res.protocol)) return '/ws-route?url=' + encodeURIComponent(res.toString());",
-    "          if (!/^https?:$/i.test(res.protocol)) return rawUrl;",
-    "          return '/route?url=' + encodeURIComponent(res.toString());",
-    "        } catch { return rawUrl; }",
-    "      }",
-    "      function toProxiedWs(rawUrl) {",
-    "        if (!rawUrl || typeof rawUrl !== 'string' || isBlocked(rawUrl)) return rawUrl;",
-    "        try {",
-    "          const res = new URL(rawUrl, currentOrigin);",
-    "          if (isBlocked(res.hostname)) return 'wss://invalid.local';",
-    "          if (res.protocol === 'http:') res.protocol = 'ws:';",
-    "          if (res.protocol === 'https:') res.protocol = 'wss:';",
-    "          const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';",
-    "          return wsProto + '//' + window.location.host + '/ws-route?url=' + encodeURIComponent(res.toString());",
-    "        } catch { return rawUrl; }",
-    "      }",
-    "      if (typeof window.fetch === 'function') {",
-    "        const origFetch = window.fetch.bind(window);",
-    "        window.fetch = function(input, init) {",
-    "          try {",
-    "            if (typeof input === 'string') return origFetch(toProxiedHttp(input), init);",
-    "            if (input && typeof input.url === 'string') {",
-    "              const mapped = toProxiedHttp(input.url);",
-    "              if (mapped !== input.url) return origFetch(new Request(mapped, input), init);",
-    "            }",
-    "          } catch {}",
-    "          return origFetch(input, init);",
-    "        };",
-    "      }",
-    "      if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {",
-    "        const origOpen = window.XMLHttpRequest.prototype.open;",
-    "        window.XMLHttpRequest.prototype.open = function(method, url) {",
-    "          const args = Array.prototype.slice.call(arguments);",
-    "          if (typeof args[1] === 'string') args[1] = toProxiedHttp(args[1]);",
-    "          return origOpen.apply(this, args);",
-    "        };",
-    "      }",
-    "      if (typeof window.WebSocket === 'function') {",
-    "        const OrigWS = window.WebSocket;",
-    "        window.WebSocket = function(url, protocols) {",
-    "          const proxied = toProxiedWs(url);",
-    "          return protocols !== undefined ? new OrigWS(proxied, protocols) : new OrigWS(proxied);",
-    "        };",
-    "        window.WebSocket.prototype = OrigWS.prototype;",
-    "      }",
-    "      async function runScripts(container) {",
-    "        const scripts = Array.from(container.querySelectorAll('script'));",
-    "        for (const oldScript of scripts) {",
-    "          const fresh = document.createElement('script');",
-    "          Array.from(oldScript.attributes).forEach((attr) => {",
-    "            if (attr.name.toLowerCase() === 'src') fresh.setAttribute('src', toProxiedHttp(attr.value));",
-    "            else fresh.setAttribute(attr.name, attr.value);",
-    "          });",
-    "          if (!fresh.src) fresh.textContent = oldScript.textContent || '';",
-    "          oldScript.parentNode.replaceChild(fresh, oldScript);",
+    "      function loadSelectedTargetIntoFrame() {",
+    "        if (customFrameUrl && !isBlockedUrl(customFrameUrl)) {",
+    "          targetFrame.src = customFrameUrl;",
+    "          targetFrame.classList.add('active');",
+    "          return;",
     "        }",
+    "        const t = getSelectedTargetObj();",
+    "        targetFrame.src = t.url;",
+    "        targetFrame.classList.add('active');",
     "      }",
-    "      async function loadTargetIntoStage(title, targetUrl, noteText) {",
-    "        if (isBlocked(targetUrl)) return;",
-    "        try { currentOrigin = new URL(targetUrl).origin + '/'; } catch {}",
-    "        stageTitle.textContent = title;",
-    "        stageNote.textContent = noteText || '';",
-    "        showPanel('stage');",
-    '        stageViewport.innerHTML = \'<div style="padding:20px;color:#facc15">Loading...</div>\';',
-    "        try {",
-    "          const res = await fetch('/route?url=' + encodeURIComponent(targetUrl), { credentials: 'same-origin' });",
-    "          const ct = (res.headers.get('content-type') || '').toLowerCase();",
-    "          if (!res.ok) { stageViewport.textContent = 'Status ' + res.status; return; }",
-    "          if (ct.includes('text/html')) {",
-    "            const htmlText = await res.text();",
-    "            const docParsed = new DOMParser().parseFromString(htmlText, 'text/html');",
-    "            const wrap = document.createElement('div');",
-    "            Array.from(docParsed.head ? docParsed.head.children : []).forEach((node) => {",
-    "              const tag = node.tagName ? node.tagName.toLowerCase() : '';",
-    "              if (tag === 'style' || (tag === 'link' && String(node.rel || '').toLowerCase().includes('stylesheet'))) {",
-    "                wrap.appendChild(document.importNode(node, true));",
-    "              }",
-    "            });",
-    "            const frag = document.createDocumentFragment();",
-    "            Array.from(docParsed.body ? docParsed.body.childNodes : []).forEach((n) => frag.appendChild(document.importNode(n, true)));",
-    "            wrap.appendChild(frag);",
-    "            stageViewport.innerHTML = '';",
-    "            stageViewport.appendChild(wrap);",
-    "            await runScripts(wrap);",
-    "          } else {",
-    "            const txt = await res.text();",
-    '            stageViewport.innerHTML = \'<pre style="white-space:pre-wrap;word-break:break-word">\' + txt.replace(/</g, "&lt;") + "</pre>";',
-    "          }",
-    "        } catch (err) {",
-    '          stageViewport.innerHTML = \'<div style="padding:20px;color:#ef4444">Error: \' + String(err.message || err).replace(/</g, "&lt;") + "</div>";',
-    "        }",
-    "      }",
-    "      function getGameUrl(game, cdnKey) {",
-    "        if (game.directUrl) return isBlocked(game.directUrl) ? null : game.directUrl;",
-    "        const p = CDN_PROVIDERS[cdnKey] || CDN_PROVIDERS.jsdelivr;",
+    "      window.openPortalAfterGate = function() {",
+    "        const t = getSelectedTargetObj();",
+    "        warningDetail.textContent = t && t.note ? t.note : 'You are about to load an allowed external resource. Please review and accept the terms and conditions before continuing.';",
+    "        if (termsAccepted) { warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); }",
+    "        else { warningScreen.classList.add('active'); targetFrame.classList.remove('active'); }",
+    "      };",
+    "      acceptTermsBtn.addEventListener('click', function() { termsAccepted = true; warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); });",
+    "      cancelWarningBtn.addEventListener('click', function() { warningScreen.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
+    "      targetSelect.addEventListener('change', function() { customFrameUrl = null; const t = getSelectedTargetObj(); warningDetail.textContent = t && t.note ? t.note : 'You are about to load an allowed external resource.'; if (!termsAccepted) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame(); });",
+    "      document.getElementById('bibleBtn').addEventListener('click', function() { customFrameUrl = null; targetFrame.src = ''; targetFrame.classList.remove('active'); warningScreen.classList.remove('active'); gamesHubView.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
+    "      document.getElementById('reloadBtn').addEventListener('click', function() { if (!termsAccepted) return; if (customFrameUrl) targetFrame.src = customFrameUrl; else targetFrame.src = targetSelect.value; targetFrame.classList.add('active'); });",
+    "      document.getElementById('fullscreenBtn').addEventListener('click', async function() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch {} });",
+    "      document.getElementById('gamesHubBtn').addEventListener('click', function() { gamesHubView.classList.add('active'); autoSwitchCdn(); });",
+    "      document.getElementById('closeGamesHubBtn').addEventListener('click', function() { gamesHubView.classList.remove('active'); });",
+    "      function resolveGameUrl(game, cdnKey) {",
+    "        if (game.directUrl) return isBlockedUrl(game.directUrl) ? null : game.directUrl;",
+    "        const p = CDN_MAP[cdnKey] || CDN_MAP.jsdelivr;",
     "        return p.fmt(game.owner, game.repo, game.branch, game.path);",
     "      }",
-    "      async function probe(url) {",
-    "        if (!url || isBlocked(url)) return { ok: false, ms: Infinity };",
+    "      async function probeCdn(url) {",
+    "        if (!url || isBlockedUrl(url)) return { ok: false, ms: Infinity };",
     "        const ctrl = new AbortController();",
-    "        const t = setTimeout(() => ctrl.abort(), 2200);",
-    "        const start = performance.now();",
+    "        const timer = setTimeout(() => ctrl.abort(), 2000);",
+    "        const t0 = performance.now();",
     "        try {",
     "          const r = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: ctrl.signal });",
-    "          clearTimeout(t);",
+    "          clearTimeout(timer);",
     "          if (!r.ok) throw new Error();",
-    "          return { ok: true, ms: Math.round(performance.now() - start) };",
-    "        } catch {",
-    "          clearTimeout(t);",
-    "          return { ok: false, ms: Infinity };",
-    "        }",
+    "          return { ok: true, ms: Math.round(performance.now() - t0) };",
+    "        } catch { clearTimeout(timer); return { ok: false, ms: Infinity }; }",
     "      }",
-    "      async function autoSwitchCdns() {",
-    "        const sample = GAMES.find((g) => g.path);",
+    "      async function autoSwitchCdn() {",
+    "        const sample = GAMES_LIST.find((g) => g.path);",
     "        if (!sample) return;",
-    "        const checks = await Promise.all(CDN_ORDER.map(async (k) => ({ k, ...(await probe(getGameUrl(sample, k))) })));",
-    "        checks.sort((a, b) => a.ms - b.ms);",
-    "        const okList = checks.filter((c) => c.ok).map((c) => c.k);",
-    "        const failList = checks.filter((c) => !c.ok).map((c) => c.k);",
-    "        rankedCdns = [...okList, ...failList];",
-    "        if (cdnModeSelect.value === 'auto' && okList.length) currentCdnKey = okList[0];",
-    "        else if (cdnModeSelect.value !== 'auto') currentCdnKey = cdnModeSelect.value;",
-    "        activeCdnLabel.textContent = CDN_PROVIDERS[currentCdnKey].name;",
-    '        cdnTestStatus.textContent = checks.map((c) => CDN_PROVIDERS[c.k].name + ": " + (c.ok ? c.ms + "ms" : "fallback")).join(" | ");',
+    "        const results = await Promise.all(CDN_ORDER.map(async (k) => ({ k, ...(await probeCdn(resolveGameUrl(sample, k))) })));",
+    "        results.sort((a, b) => a.ms - b.ms);",
+    "        const healthy = results.filter((r) => r.ok).map((r) => r.k);",
+    "        const slowOrDown = results.filter((r) => !r.ok).map((r) => r.k);",
+    "        rankedCdns = [...healthy, ...slowOrDown];",
+    "        if (cdnSelect.value === 'auto' && healthy.length) activeCdnKey = healthy[0];",
+    "        else if (cdnSelect.value !== 'auto') activeCdnKey = cdnSelect.value;",
+    "        cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' — ' + results.map((r) => CDN_MAP[r.k].name + ': ' + (r.ok ? r.ms + 'ms' : 'fallback')).join(' | ');",
     "      }",
-    "      async function launchGame(game) {",
-    "        const url = getGameUrl(game, currentCdnKey);",
-    "        if (!url) return;",
-    "        lastReloadFn = () => launchGame(game);",
-    "        const srcLabel = game.directUrl ? 'Direct' : CDN_PROVIDERS[currentCdnKey].name;",
-    "        await loadTargetIntoStage(game.title, url, [srcLabel, game.note].filter(Boolean).join(' — '));",
-    "      }",
-    "      SITES.forEach((s) => {",
-    '        const b = document.createElement("button");',
-    '        b.type = "button";',
-    '        b.className = "site-pill";',
-    "        b.textContent = s.title;",
-    "        b.addEventListener('click', () => { lastReloadFn = () => loadTargetIntoStage(s.title, s.url, s.note); lastReloadFn(); });",
-    "        quickSitesBar.appendChild(b);",
-    '        const card = document.createElement("article");',
-    '        card.className = "card";',
-    "        card.innerHTML = '<div><h3 class=\"card-title\">' + s.title + '</h3><div class=\"card-sub\">' + s.url + '</div>' + (s.note ? '<div class=\"card-warn\">' + s.note + '</div>' : '') + '</div><button type=\"button\">Open</button>';",
-    "        card.querySelector('button').addEventListener('click', () => { lastReloadFn = () => loadTargetIntoStage(s.title, s.url, s.note); lastReloadFn(); });",
-    "        sitesGrid.appendChild(card);",
+    "      cdnSelect.addEventListener('change', function() { if (cdnSelect.value !== 'auto') { activeCdnKey = cdnSelect.value; cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (manual)'; } else autoSwitchCdn(); });",
+    "      document.getElementById('switchCdnNowBtn').addEventListener('click', function() { const idx = CDN_ORDER.indexOf(activeCdnKey); activeCdnKey = CDN_ORDER[(idx + 1) % CDN_ORDER.length]; cdnSelect.value = activeCdnKey; cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (switched)'; });",
+    "      GAMES_LIST.forEach((g) => {",
+    "        const card = document.createElement('article');",
+    "        card.className = 'hub-card';",
+    "        card.innerHTML = '<div><h3>' + g.title + '</h3><div class=\"hub-meta\">' + (g.directUrl || (g.repo + '/' + g.path)) + '</div>' + (g.note ? '<div class=\"hub-warn\">' + g.note + '</div>' : '') + '</div><button type=\"button\">Play</button>';",
+    "        card.querySelector('button').addEventListener('click', function() {",
+    "          const chosen = resolveGameUrl(g, activeCdnKey);",
+    "          if (!chosen) return;",
+    "          customFrameUrl = chosen;",
+    "          gamesHubView.classList.remove('active');",
+    "          warningDetail.textContent = g.note || ('Loading ' + g.title + ' via ' + (g.directUrl ? 'Direct' : CDN_MAP[activeCdnKey].name));",
+    "          if (!termsAccepted) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame();",
+    "        });",
+    "        gamesHubGrid.appendChild(card);",
     "      });",
-    "      GAMES.forEach((g) => {",
-    '        const card = document.createElement("article");',
-    '        card.className = "card";',
-    "        card.innerHTML = '<div><h3 class=\"card-title\">' + g.title + '</h3><div class=\"card-sub\">' + (g.directUrl || (g.repo + '/' + g.path)) + '</div>' + (g.note ? '<div class=\"card-warn\">' + g.note + '</div>' : '') + '</div><button type=\"button\">Play</button>';",
-    "        card.querySelector('button').addEventListener('click', () => launchGame(g));",
-    "        gamesGrid.appendChild(card);",
-    "      });",
-    "      tabSitesBtn.addEventListener('click', () => showPanel('sites'));",
-    "      tabGamesBtn.addEventListener('click', () => showPanel('games'));",
-    "      tabStageBtn.addEventListener('click', () => showPanel('stage'));",
-    "      document.getElementById('stageHomeBtn').addEventListener('click', () => showPanel('sites'));",
-    "      document.getElementById('stageReloadBtn').addEventListener('click', () => { if (lastReloadFn) lastReloadFn(); });",
-    "      document.getElementById('dockSitesBtn').addEventListener('click', () => showPanel('sites'));",
-    "      document.getElementById('dockGamesBtn').addEventListener('click', () => showPanel('games'));",
-    "      document.getElementById('dockFullBtn').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch {} });",
-    "      cdnModeSelect.addEventListener('change', () => { if (cdnModeSelect.value !== 'auto') { currentCdnKey = cdnModeSelect.value; activeCdnLabel.textContent = CDN_PROVIDERS[currentCdnKey].name; } else autoSwitchCdns(); });",
-    "      document.getElementById('testCdnsBtn').addEventListener('click', autoSwitchCdns);",
-    "      autoSwitchCdns();",
+    "      BOOKS.forEach((b) => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name; bookSelect.appendChild(o); });",
+    "      function populateChapters(book, selectedChap) { chapterSelect.innerHTML = ''; for (let c = 1; c <= book.chapters; c++) { const o = document.createElement('option'); o.value = c; o.textContent = 'Chapter ' + c; if (c === selectedChap) o.selected = true; chapterSelect.appendChild(o); } }",
+    "      function renderVerses(queryText) { const q = (queryText || '').trim().toLowerCase(); const list = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses; if (!list.length) { versesContainer.innerHTML = '<p>No matching verses.</p>'; return; } versesContainer.innerHTML = list.map((v) => '<p class=\"verse\" data-verse=\"' + v.verse + '\"><span class=\"verse-num\">' + v.verse + '</span>' + v.text + '</p>').join(''); }",
+    "      async function loadPassage(book, chapter) { currentBook = book; currentChapter = chapter; bookSelect.value = book.id; populateChapters(book, chapter); passageTitle.textContent = book.name + ' ' + chapter; versesContainer.textContent = 'Loading scripture...'; try { const res = await fetch('https://bible-api.com/' + encodeURIComponent(book.name + ' ' + chapter)); const data = await res.json(); currentVerses = Array.isArray(data.verses) ? data.verses : []; renderVerses(filterInput.value); } catch { versesContainer.textContent = 'Unable to load chapter.'; } }",
+    "      versesContainer.addEventListener('click', function(e) { const el = e.target.closest('.verse'); if (!el) return; if (currentBook.id === 'luke' && currentChapter === 5 && Number(el.dataset.verse) === 4 && typeof window.handleLuke54Trigger === 'function') window.handleLuke54Trigger(); });",
+    "      bookSelect.addEventListener('change', function() { const b = BOOKS.find((x) => x.id === bookSelect.value) || BOOKS[0]; loadPassage(b, 1); });",
+    "      chapterSelect.addEventListener('change', function() { loadPassage(currentBook, Number(chapterSelect.value) || 1); });",
+    "      filterInput.addEventListener('input', function() { renderVerses(filterInput.value); });",
+    "      prevChap.addEventListener('click', function() { if (currentChapter > 1) loadPassage(currentBook, currentChapter - 1); else { const idx = BOOKS.findIndex((b) => b.id === currentBook.id); if (idx > 0) loadPassage(BOOKS[idx - 1], BOOKS[idx - 1].chapters); } });",
+    "      nextChap.addEventListener('click', function() { if (currentChapter < currentBook.chapters) loadPassage(currentBook, currentChapter + 1); else { const idx = BOOKS.findIndex((b) => b.id === currentBook.id); if (idx < BOOKS.length - 1) loadPassage(BOOKS[idx + 1], 1); } });",
+    "      loadPassage(BOOKS[0], 1);",
     "    })();",
     "  </" + "script>",
     "</body>",
