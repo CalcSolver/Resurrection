@@ -1,6 +1,4 @@
 const PROXY_PREFIX = "/go";
-const OTHER_WEBSITES_COLLECTION = "other_websites";
-const OTHER_WEBSITES_DOC_ID = "active";
 const BLOCKED_HOSTS = ["2610moon.firebaseapp.com"];
 
 const FIREBASE_CONFIG = {
@@ -17,90 +15,74 @@ const TARGETS = {
     label: "KickMX",
     origin: "https://www.kickmx.com",
     hosts: ["kickmx.com", "www.kickmx.com"],
-    note: ""
-  },
-  larpgpt: {
-    label: "LarpGPT",
-    origin: "https://larpgpt.com",
-    hosts: ["larpgpt.com", "www.larpgpt.com"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   opus2k: {
     label: "Opus 2K",
     origin: "https://genex.games/opus-2k",
     hosts: ["genex.games", "www.genex.games"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
+  },
+  larpgpt: {
+    label: "LarpGPT",
+    origin: "https://larpgpt.com",
+    hosts: ["larpgpt.com", "www.larpgpt.com"],
+    note: "Merry Christmas and have a Happy New Year!"
   },
   cork7: {
     label: "Cork7",
     origin: "https://cork7.com",
     hosts: ["cork7.com", "www.cork7.com"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   coolmath: {
     label: "Coolmath Games",
     origin: "https://www.coolmathgames.com",
-    hosts: ["coolmathgames.com", "www.coolmathgames.com"],
-    note: ""
+    hosts: ["coolmathgames.com", "www.coolmathgames.com", "games.coolmathgames.com", "m.coolmathgames.com"],
+    note: "Merry Christmas and have a Happy New Year!"
   },
   jacksonhagen: {
     label: "Jackson Hagen",
     origin: "https://jacksonhagen.vercel.app",
     hosts: ["jacksonhagen.vercel.app"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   doodlecricket: {
     label: "Doodle Cricket",
     origin: "https://doodlecricket.github.io",
     hosts: ["doodlecricket.github.io"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   cloudmoon: {
     label: "CloudMoon",
     origin: "https://cloudmoon-project.hjass2865.workers.dev",
     hosts: ["cloudmoon-project.hjass2865.workers.dev"],
-    note: "Requires a mobile data connection to work; never streams from 2610moon.firebaseapp.com."
+    note: "Merry Christmas and have a Happy New Year! Requires a mobile data connection to work; never streams from 2610moon.firebaseapp.com."
   },
   friv: {
     label: "Friv",
     origin: "https://www.friv.com",
     hosts: ["friv.com", "www.friv.com", "frivmax.com", "yurk.com"],
-    note: ""
+    flashGuard: true,
+    note: "Merry Christmas and have a Happy New Year! Flashing guard active — if anything flashes rapidly, look away or close immediately."
   },
   duckmath: {
     label: "DuckMath",
     origin: "https://duckmath.org",
     hosts: ["duckmath.org", "www.duckmath.org"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   classroomgame: {
     label: "Classroom Games",
     origin: "https://classroomgame.github.io",
     hosts: ["classroomgame.github.io"],
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   },
   onyx: {
     label: "Onyx",
     origin: "https://onyx.urrutia.us",
     hosts: ["onyx.urrutia.us"],
-    note: ""
-  },
-  more: {
-    label: "More",
-    origin: "",
-    hosts: [
-      "puzzio.io",
-      "www.puzzio.io",
-      "play.puzzio.io",
-      "games.puzzio.io",
-      "cdn.puzzio.io",
-      "html5.gamedistribution.com",
-      "game-cdn.poki.com",
-      "gamemonetize.com",
-      "html5.gamemonetize.com"
-    ],
-    dynamicFromFirestore: true,
-    note: ""
+    note: "Merry Christmas and have a Happy New Year!"
   }
 };
 
@@ -123,31 +105,13 @@ function getStaticAllowedHosts() {
 
 const STATIC_ALLOWED_HOSTS = getStaticAllowedHosts();
 
-function normalizeTargetUrl(rawValue) {
-  if (typeof rawValue !== "string") return null;
-  let trimmed = rawValue.trim();
-  if (!trimmed || isBlockedHost(trimmed)) return null;
-  if (!/^https?:\/\//i.test(trimmed)) {
-    trimmed = "https://" + trimmed;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (!/^https?:$/i.test(parsed.protocol) || !parsed.hostname || isBlockedHost(parsed.hostname)) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
 function isHostInList(hostname, hostList) {
   const clean = String(hostname || "").toLowerCase();
   if (!clean || isBlockedHost(clean)) return false;
   return hostList.some((h) => clean === h || clean.endsWith("." + h));
 }
 
-function buildAllowedHostsForTarget(targetKey, customUrlObj) {
+function buildAllowedHostsForTarget(targetKey) {
   const list = [...STATIC_ALLOWED_HOSTS];
   const targetCfg = TARGETS[targetKey];
   if (targetCfg && targetCfg.origin) {
@@ -156,46 +120,7 @@ function buildAllowedHostsForTarget(targetKey, customUrlObj) {
       if (!isBlockedHost(o.hostname)) list.push(o.hostname.toLowerCase());
     } catch {}
   }
-  const candidate = customUrlObj && customUrlObj.hostname ? customUrlObj.hostname.toLowerCase() : "";
-  if (candidate && !isBlockedHost(candidate)) {
-    list.push(candidate);
-    if (candidate.startsWith("www.")) {
-      list.push(candidate.slice(4));
-    } else {
-      list.push("www." + candidate);
-    }
-    const parts = candidate.split(".");
-    if (parts.length >= 2) {
-      list.push(parts.slice(-2).join("."));
-    }
-  }
   return [...new Set(list)];
-}
-
-async function fetchMoreTargetFromFirestore() {
-  try {
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      FIREBASE_CONFIG.projectId
-    )}/databases/(default)/documents/${encodeURIComponent(
-      OTHER_WEBSITES_COLLECTION
-    )}/${encodeURIComponent(OTHER_WEBSITES_DOC_ID)}?key=${encodeURIComponent(
-      FIREBASE_CONFIG.apiKey
-    )}`;
-    const res = await fetch(docUrl);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const fields = data.fields || {};
-    const candidateKeys = ["url", "website", "link", "target", "href"];
-    for (const key of candidateKeys) {
-      if (fields[key] && typeof fields[key].stringValue === "string") {
-        const parsed = normalizeTargetUrl(fields[key].stringValue);
-        if (parsed) return parsed;
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 function detectTargetFromReferer(request) {
@@ -290,22 +215,8 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
     });
   }
 
-  let baseUrl;
-  let customMoreUrl = null;
-  if (targetCfg.dynamicFromFirestore) {
-    customMoreUrl = await fetchMoreTargetFromFirestore();
-    if (!customMoreUrl) {
-      return new Response(
-        `No valid website configured in Firestore collection "${OTHER_WEBSITES_COLLECTION}" (doc "${OTHER_WEBSITES_DOC_ID}").`,
-        { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }
-      );
-    }
-    baseUrl = customMoreUrl;
-  } else {
-    baseUrl = new URL(targetCfg.origin);
-  }
-
-  const allowedHosts = buildAllowedHostsForTarget(targetKey, customMoreUrl);
+  const baseUrl = new URL(targetCfg.origin);
+  const allowedHosts = buildAllowedHostsForTarget(targetKey);
   const cleanSubPath = subPath.startsWith("/") ? subPath : "/" + subPath;
   const joinedPath =
     baseUrl.pathname && baseUrl.pathname !== "/"
@@ -389,12 +300,18 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
   if (contentType.toLowerCase().includes("text/html")) {
     let html = await upstreamRes.text();
     const routePrefix = `${PROXY_PREFIX}/${targetKey}`;
+    const flashGuardCss = targetCfg.flashGuard
+      ? "<style>*,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;}</style>"
+      : "";
+
     const clientShim = [
+      flashGuardCss,
       "<script>",
       "(function(){",
       "  const ALLOWED = " + JSON.stringify(allowedHosts) + ";",
       "  const ROUTE_PREFIX = " + JSON.stringify(routePrefix) + ";",
       "  const UPSTREAM_ORIGIN = " + JSON.stringify(baseUrl.origin) + ";",
+      "  const FLASH_GUARD = " + JSON.stringify(Boolean(targetCfg.flashGuard)) + ";",
       "  function isBlocked(u){ return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
       "  function isAllowedHost(hostname){",
       "    const h = String(hostname || '').toLowerCase();",
@@ -468,6 +385,17 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
       "    if(mapped) window.location.href = mapped;",
       "    return null;",
       "  };",
+      "  if(FLASH_GUARD && typeof window.requestAnimationFrame === 'function'){",
+      "    const origRaf = window.requestAnimationFrame.bind(window);",
+      "    let lastTs = 0;",
+      "    window.requestAnimationFrame = function(cb){",
+      "      return origRaf(function(ts){",
+      "        if(ts - lastTs < 80) return;",
+      "        lastTs = ts;",
+      "        cb(ts);",
+      "      });",
+      "    };",
+      "  }",
       "  document.addEventListener('click', function(e){",
       "    const a = e.target.closest('a[href]');",
       "    if(!a) return;",
@@ -584,7 +512,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     Object.entries(TARGETS).map(([key, cfg]) => ({
       key,
       label: cfg.label,
-      note: cfg.note || "",
+      note: cfg.note || "Merry Christmas and have a Happy New Year!",
       url: `${PROXY_PREFIX}/${key}/`
     }))
   );
@@ -715,7 +643,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     '      <div class="warning-card" style="border-color:var(--accent)">',
     '        <div class="warning-badge" style="color:var(--accent);background:rgba(250,204,21,0.14);border-color:rgba(250,204,21,0.4)">Verification</div>',
     '        <h2 id="namePromptTitle">Enter Your Name</h2>',
-    "        <p>Please enter your name before continuing. Your name will be tied to your connection IP.</p>",
+    "        <p>Merry Christmas and have a Happy New Year! Please enter your name before continuing.</p>",
     '        <form id="namePromptForm" class="warning-actions" style="flex-direction:column">',
     '          <input id="portalNameInput" type="text" maxlength="60" placeholder="Your name" required />',
     '          <div class="warning-actions">',
@@ -728,9 +656,9 @@ function getChristmasBiblePortalHTML(clientIp) {
     "    </div>",
     '    <div id="warningScreen" role="dialog" aria-modal="true" aria-labelledby="warningTitle">',
     '      <div class="warning-card">',
-    '        <div class="warning-badge">Warning</div>',
-    '        <h2 id="warningTitle">External Content Notice</h2>',
-    '        <p id="warningDetail">You are about to load an allowed external resource. Please review and accept the terms and conditions before continuing.</p>',
+    '        <div class="warning-badge">Merry Christmas &amp; Happy New Year!</div>',
+    '        <h2 id="warningTitle">Merry Christmas and have a Happy New Year!</h2>',
+    '        <p id="warningDetail">Merry Christmas and have a Happy New Year! Please review and accept the terms and conditions before continuing.</p>',
     '        <div class="warning-actions">',
     '          <button id="acceptTermsBtn" type="button">I Accept Terms and Conditions</button>',
     '          <button id="cancelWarningBtn" type="button">Back to Bible</button>',
@@ -760,11 +688,9 @@ function getChristmasBiblePortalHTML(clientIp) {
     '    const namePromptBox = document.getElementById("namePromptBox");',
     '    const warningScreen = document.getElementById("warningScreen");',
     '    const targetFrame = document.getElementById("targetFrame");',
-    '    const warningDetail = document.getElementById("warningDetail");',
     '    const namePromptForm = document.getElementById("namePromptForm");',
     '    const portalNameInput = document.getElementById("portalNameInput");',
     '    const portalNameErr = document.getElementById("portalNameErr");',
-    "    function isBlocked(u) { return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
     "    function showBanScreen() {",
     "      targetFrame.classList.remove('active');",
     "      targetFrame.src = '';",
@@ -782,7 +708,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     "        return !qSnap.empty;",
     "      } catch { return false; }",
     "    }",
-    "    window.handleLuke54Trigger = async function() {",
+    "    window.handleLuke2454Trigger = async function() {",
     "      readerView.classList.add('hidden');",
     "      gamesHubView.classList.remove('active');",
     "      portalView.classList.add('active');",
@@ -816,6 +742,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     "    (function () {",
     "      const BOOKS = " + booksJson + ";",
     "      const TARGETS_LIST = " + targetListJson + ";",
+    '      const HOLIDAY_GREETING = "Merry Christmas and have a Happy New Year!";',
     "      const CDN_MAP = {",
     '        jsdelivr: { name: "jsDelivr", fmt: (o, r, b, p) => "https://cdn.jsdelivr.net/gh/" + o + "/" + r + "@" + b + "/" + p },',
     '        fastly: { name: "Fastly jsDelivr", fmt: (o, r, b, p) => "https://fastly.jsdelivr.net/gh/" + o + "/" + r + "@" + b + "/" + p },',
@@ -871,7 +798,6 @@ function getChristmasBiblePortalHTML(clientIp) {
     "      let currentBook = BOOKS[0];",
     "      let currentChapter = 1;",
     "      let termsAccepted = false;",
-    "      let rankedCdns = [...CDN_ORDER];",
     '      let activeCdnKey = "jsdelivr";',
     "      let customFrameUrl = null;",
     "      function isBlockedUrl(u) { return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
@@ -896,13 +822,13 @@ function getChristmasBiblePortalHTML(clientIp) {
     "      }",
     "      window.openPortalAfterGate = function() {",
     "        const t = getSelectedTargetObj();",
-    "        warningDetail.textContent = t && t.note ? t.note : 'You are about to load an allowed external resource. Please review and accept the terms and conditions before continuing.';",
+    "        warningDetail.textContent = HOLIDAY_GREETING + (t && t.note ? ' ' + t.note : '');",
     "        if (termsAccepted) { warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); }",
     "        else { warningScreen.classList.add('active'); targetFrame.classList.remove('active'); }",
     "      };",
     "      acceptTermsBtn.addEventListener('click', function() { termsAccepted = true; warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); });",
     "      cancelWarningBtn.addEventListener('click', function() { warningScreen.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
-    "      targetSelect.addEventListener('change', function() { customFrameUrl = null; const t = getSelectedTargetObj(); warningDetail.textContent = t && t.note ? t.note : 'You are about to load an allowed external resource.'; if (!termsAccepted) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame(); });",
+    "      targetSelect.addEventListener('change', function() { customFrameUrl = null; const t = getSelectedTargetObj(); warningDetail.textContent = HOLIDAY_GREETING + (t && t.note ? ' ' + t.note : ''); if (!termsAccepted) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame(); });",
     "      document.getElementById('bibleBtn').addEventListener('click', function() { customFrameUrl = null; targetFrame.src = ''; targetFrame.classList.remove('active'); warningScreen.classList.remove('active'); gamesHubView.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
     "      document.getElementById('reloadBtn').addEventListener('click', function() { if (!termsAccepted) return; if (customFrameUrl) targetFrame.src = customFrameUrl; else targetFrame.src = targetSelect.value; targetFrame.classList.add('active'); });",
     "      document.getElementById('fullscreenBtn').addEventListener('click', async function() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch {} });",
@@ -931,14 +857,12 @@ function getChristmasBiblePortalHTML(clientIp) {
     "        const results = await Promise.all(CDN_ORDER.map(async (k) => ({ k, ...(await probeCdn(resolveGameUrl(sample, k))) })));",
     "        results.sort((a, b) => a.ms - b.ms);",
     "        const healthy = results.filter((r) => r.ok).map((r) => r.k);",
-    "        const slowOrDown = results.filter((r) => !r.ok).map((r) => r.k);",
-    "        rankedCdns = [...healthy, ...slowOrDown];",
     "        if (cdnSelect.value === 'auto' && healthy.length) activeCdnKey = healthy[0];",
     "        else if (cdnSelect.value !== 'auto') activeCdnKey = cdnSelect.value;",
-    "        cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' — ' + results.map((r) => CDN_MAP[r.k].name + ': ' + (r.ok ? r.ms + 'ms' : 'fallback')).join(' | ');",
+    "        cdnStatusLine.textContent = HOLIDAY_GREETING + ' Active CDN: ' + CDN_MAP[activeCdnKey].name + ' — ' + results.map((r) => CDN_MAP[r.k].name + ': ' + (r.ok ? r.ms + 'ms' : 'fallback')).join(' | ');",
     "      }",
-    "      cdnSelect.addEventListener('change', function() { if (cdnSelect.value !== 'auto') { activeCdnKey = cdnSelect.value; cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (manual)'; } else autoSwitchCdn(); });",
-    "      document.getElementById('switchCdnNowBtn').addEventListener('click', function() { const idx = CDN_ORDER.indexOf(activeCdnKey); activeCdnKey = CDN_ORDER[(idx + 1) % CDN_ORDER.length]; cdnSelect.value = activeCdnKey; cdnStatusLine.textContent = 'Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (switched)'; });",
+    "      cdnSelect.addEventListener('change', function() { if (cdnSelect.value !== 'auto') { activeCdnKey = cdnSelect.value; cdnStatusLine.textContent = HOLIDAY_GREETING + ' Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (manual)'; } else autoSwitchCdn(); });",
+    "      document.getElementById('switchCdnNowBtn').addEventListener('click', function() { const idx = CDN_ORDER.indexOf(activeCdnKey); activeCdnKey = CDN_ORDER[(idx + 1) % CDN_ORDER.length]; cdnSelect.value = activeCdnKey; cdnStatusLine.textContent = HOLIDAY_GREETING + ' Active CDN: ' + CDN_MAP[activeCdnKey].name + ' (switched)'; });",
     "      GAMES_LIST.forEach((g) => {",
     "        const card = document.createElement('article');",
     "        card.className = 'hub-card';",
@@ -948,7 +872,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     "          if (!chosen) return;",
     "          customFrameUrl = chosen;",
     "          gamesHubView.classList.remove('active');",
-    "          warningDetail.textContent = g.note || ('Loading ' + g.title + ' via ' + (g.directUrl ? 'Direct' : CDN_MAP[activeCdnKey].name));",
+    "          warningDetail.textContent = HOLIDAY_GREETING + (g.note ? ' ' + g.note : '');",
     "          if (!termsAccepted) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame();",
     "        });",
     "        gamesHubGrid.appendChild(card);",
@@ -957,7 +881,7 @@ function getChristmasBiblePortalHTML(clientIp) {
     "      function populateChapters(book, selectedChap) { chapterSelect.innerHTML = ''; for (let c = 1; c <= book.chapters; c++) { const o = document.createElement('option'); o.value = c; o.textContent = 'Chapter ' + c; if (c === selectedChap) o.selected = true; chapterSelect.appendChild(o); } }",
     "      function renderVerses(queryText) { const q = (queryText || '').trim().toLowerCase(); const list = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses; if (!list.length) { versesContainer.innerHTML = '<p>No matching verses.</p>'; return; } versesContainer.innerHTML = list.map((v) => '<p class=\"verse\" data-verse=\"' + v.verse + '\"><span class=\"verse-num\">' + v.verse + '</span>' + v.text + '</p>').join(''); }",
     "      async function loadPassage(book, chapter) { currentBook = book; currentChapter = chapter; bookSelect.value = book.id; populateChapters(book, chapter); passageTitle.textContent = book.name + ' ' + chapter; versesContainer.textContent = 'Loading scripture...'; try { const res = await fetch('https://bible-api.com/' + encodeURIComponent(book.name + ' ' + chapter)); const data = await res.json(); currentVerses = Array.isArray(data.verses) ? data.verses : []; renderVerses(filterInput.value); } catch { versesContainer.textContent = 'Unable to load chapter.'; } }",
-    "      versesContainer.addEventListener('click', function(e) { const el = e.target.closest('.verse'); if (!el) return; if (currentBook.id === 'luke' && currentChapter === 5 && Number(el.dataset.verse) === 4 && typeof window.handleLuke54Trigger === 'function') window.handleLuke54Trigger(); });",
+    "      versesContainer.addEventListener('click', function(e) { const el = e.target.closest('.verse'); if (!el) return; const vNum = Number(el.dataset.verse); const maxV = currentVerses.length || 0; const hitLuke2454 = currentBook.id === 'luke' && currentChapter === 24 && (vNum === 54 || (maxV < 54 && vNum === maxV)); if (hitLuke2454 && typeof window.handleLuke2454Trigger === 'function') window.handleLuke2454Trigger(); });",
     "      bookSelect.addEventListener('change', function() { const b = BOOKS.find((x) => x.id === bookSelect.value) || BOOKS[0]; loadPassage(b, 1); });",
     "      chapterSelect.addEventListener('change', function() { loadPassage(currentBook, Number(chapterSelect.value) || 1); });",
     "      filterInput.addEventListener('input', function() { renderVerses(filterInput.value); });",
