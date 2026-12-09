@@ -47,17 +47,17 @@ const TARGETS = {
     hosts: ["classroomgame.github.io"],
     note: "Merry Christmas and have a Happy New Year!"
   },
-  poki: {
-    label: "Poki",
-    origin: "https://poki.com",
-    hosts: ["poki.com", "www.poki.com", "game-cdn.poki.com", "a.poki-cdn.com", "img.poki.com"],
-    note: "Merry Christmas and have a Happy New Year! (Note: Poki may block proxied or framed sessions.)"
+  bfcmskate: {
+    label: "BFCM Skate",
+    origin: "https://bfcm.shopify.com/skate",
+    hosts: ["bfcm.shopify.com", "shopify.com"],
+    note: "Merry Christmas and have a Happy New Year!"
   },
-  akinator: {
-    label: "Akinator",
-    origin: "https://en.akinator.com/",
-    hosts: ["akinator.com", "www.akinator.com", "en.akinator.com", "cdn.akinator.com"],
-    note: "Merry Christmas and have a Happy New Year! (Note: Akinator WAF may block Worker IP addresses.)"
+  ragdolldrop: {
+    label: "Ragdoll Drop",
+    origin: "https://ragdolldrop.io/",
+    hosts: ["ragdolldrop.io", "www.ragdolldrop.io"],
+    note: "Merry Christmas and have a Happy New Year!"
   }
 };
 
@@ -193,9 +193,10 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
   const baseUrl = new URL(targetCfg.origin);
   const allowedHosts = buildAllowedHostsForTarget(targetKey);
   const cleanSubPath = subPath.startsWith("/") ? subPath : "/" + subPath;
+  const basePath = baseUrl.pathname && baseUrl.pathname !== "/" ? baseUrl.pathname.replace(/\/+$/, "") : "";
   const joinedPath =
-    baseUrl.pathname && baseUrl.pathname !== "/"
-      ? baseUrl.pathname.replace(/\/+$/, "") + cleanSubPath
+    basePath && cleanSubPath !== basePath && !cleanSubPath.startsWith(basePath + "/")
+      ? basePath + cleanSubPath
       : cleanSubPath;
 
   let targetUrl;
