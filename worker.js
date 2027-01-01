@@ -15,49 +15,67 @@ const TARGETS = {
     label: "KickMX",
     origin: "https://www.kickmx.com",
     hosts: ["kickmx.com", "www.kickmx.com"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   larpgpt: {
     label: "LarpGPT",
     origin: "https://larpgpt.com",
     hosts: ["larpgpt.com", "www.larpgpt.com"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   cork7: {
     label: "Cork7",
     origin: "https://cork7.com",
     hosts: ["cork7.com", "www.cork7.com"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   coolmath: {
     label: "Coolmath Games",
     origin: "https://www.coolmathgames.com",
     hosts: ["coolmathgames.com", "www.coolmathgames.com", "games.coolmathgames.com", "m.coolmathgames.com"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   jacksonhagen: {
     label: "Jackson Hagen",
     origin: "https://jacksonhagen.vercel.app",
     hosts: ["jacksonhagen.vercel.app"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   classroomgame: {
     label: "Classroom Games",
     origin: "https://classroomgame.github.io",
     hosts: ["classroomgame.github.io"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   bfcmskate: {
     label: "BFCM Skate",
     origin: "https://bfcm.shopify.com/skate",
     hosts: ["bfcm.shopify.com", "shopify.com"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
   },
   ragdolldrop: {
     label: "Ragdoll Drop",
     origin: "https://ragdolldrop.io/",
     hosts: ["ragdolldrop.io", "www.ragdolldrop.io"],
-    note: "Merry Christmas and have a Happy New Year!"
+    note: "Happy New Year!"
+  },
+  freewebgames: {
+    label: "Free Web Games",
+    origin: "https://freewebgames.io/",
+    hosts: ["freewebgames.io", "www.freewebgames.io"],
+    note: "Happy New Year!"
+  },
+  funnyschool: {
+    label: "Funny School",
+    origin: "https://funny-school.github.io/",
+    hosts: ["funny-school.github.io"],
+    note: "Happy New Year!"
+  },
+  vcfiveplay: {
+    label: "VC FivePlay",
+    origin: "https://vc.fiveplay.lol/",
+    hosts: ["vc.fiveplay.lol", "fiveplay.lol"],
+    note: "Warning: GTA V or GTA IV will most likely not load."
   }
 };
 
@@ -155,7 +173,7 @@ export default {
       "unknown";
 
     if (url.pathname === "/" || url.pathname === "") {
-      return new Response(getChristmasBiblePortalHTML(clientIp), {
+      return new Response(getNewYearsBiblePortalHTML(clientIp), {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
@@ -301,9 +319,7 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
       "        if(p.pathname.startsWith(ROUTE_PREFIX + '/')) return p.pathname + p.search;",
       "        return ROUTE_PREFIX + p.pathname + p.search;",
       "      }",
-      "      if(isAllowedHost(p.hostname)){",
-      "        return ROUTE_PREFIX + p.pathname + p.search;",
-      "      }",
+      "      if(isAllowedHost(p.hostname)) return ROUTE_PREFIX + p.pathname + p.search;",
       "      return p.toString();",
       "    }catch(e){ return u; }",
       "  }",
@@ -314,13 +330,9 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
       "    return r;",
       "  }",
       "  const origPushState = history.pushState;",
-      "  history.pushState = function(state, title, url){",
-      "    return origPushState.call(this, state, title, prefixRoute(url));",
-      "  };",
+      "  history.pushState = function(state, title, url){ return origPushState.call(this, state, title, prefixRoute(url)); };",
       "  const origReplaceState = history.replaceState;",
-      "  history.replaceState = function(state, title, url){",
-      "    return origReplaceState.call(this, state, title, prefixRoute(url));",
-      "  };",
+      "  history.replaceState = function(state, title, url){ return origReplaceState.call(this, state, title, prefixRoute(url)); };",
       "  const origSetAttribute = Element.prototype.setAttribute;",
       "  Element.prototype.setAttribute = function(name, value){",
       "    if(String(name).toLowerCase() === 'src' || String(name).toLowerCase() === 'href'){",
@@ -350,24 +362,13 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
       "    if(mapped && mapped !== u) args[1] = mapped;",
       "    return origOpen.apply(this, args);",
       "  };",
-      "  window.open = function(u){",
-      "    const mapped = mapUrl(u);",
-      "    if(mapped) window.location.href = mapped;",
-      "    return null;",
-      "  };",
+      "  window.open = function(u){ const mapped = mapUrl(u); if(mapped) window.location.href = mapped; return null; };",
       "  document.addEventListener('click', function(e){",
       "    const a = e.target.closest('a[href]');",
       "    if(!a) return;",
       "    const mapped = mapUrl(a.getAttribute('href'));",
-      "    if(mapped === null){",
-      "      e.preventDefault();",
-      "      e.stopImmediatePropagation();",
-      "      return;",
-      "    }",
-      "    if(mapped && mapped !== a.getAttribute('href')){",
-      "      e.preventDefault();",
-      "      window.location.href = mapped;",
-      "    }",
+      "    if(mapped === null){ e.preventDefault(); e.stopImmediatePropagation(); return; }",
+      "    if(mapped && mapped !== a.getAttribute('href')){ e.preventDefault(); window.location.href = mapped; }",
       "  }, true);",
       "})();",
       "</" + "script>"
@@ -375,13 +376,7 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
 
     html = html.replace(/\s+(?:integrity|nonce)=["'][^"']*["']/gi, "");
     html = rewriteHtmlAttributes(html, targetKey, targetUrl.toString(), allowedHosts);
-
-    if (/<head[^>]*>/i.test(html)) {
-      html = html.replace(/<head[^>]*>/i, (m) => m + clientShim);
-    } else {
-      html = clientShim + html;
-    }
-
+    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + clientShim) : clientShim + html;
     resHeaders.delete("Content-Length");
     return new Response(html, {
       status: upstreamRes.status,
@@ -397,7 +392,7 @@ async function handleLockedProxy(request, url, targetKey, subPath) {
   });
 }
 
-function getChristmasBiblePortalHTML(clientIp) {
+function getNewYearsBiblePortalHTML(clientIp) {
   const booksJson = JSON.stringify([
     { id: "genesis", name: "Genesis", chapters: 50 },
     { id: "exodus", name: "Exodus", chapters: 40 },
@@ -471,469 +466,680 @@ function getChristmasBiblePortalHTML(clientIp) {
     Object.entries(TARGETS).map(([key, cfg]) => ({
       key,
       label: cfg.label,
-      note: cfg.note || "Merry Christmas and have a Happy New Year!",
+      note: cfg.note || "Happy New Year!",
       url: `${PROXY_PREFIX}/${key}/`
     }))
   );
 
-  return [
-    "<!DOCTYPE html>",
-    '<html lang="en">',
-    "<head>",
-    '  <meta charset="UTF-8" />',
-    '  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
-    "  <title>Christmas Bible</title>",
-    "  <style>",
-    "    :root { --bg: #0b1510; --surface: #12241b; --surface-2: #183024; --text: #f1f7f3; --muted: #9eb9ab; --accent: #facc15; --crimson: #ef4444; --pine: #22c55e; --border: #254636; --danger: #ef4444; --warn: #f59e0b; }",
-    "    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }",
-    '    body { margin: 0; min-height: 100dvh; font-family: Georgia, "Times New Roman", serif; background: radial-gradient(circle at top, #173326 0%, var(--bg) 72%); color: var(--text); line-height: 1.75; }',
-    "    #readerView { display: block; }",
-    "    #readerView.hidden { display: none; }",
-    "    header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.8rem 1rem; background: rgba(18, 36, 27, 0.96); border-bottom: 1px solid var(--border); font-family: system-ui, -apple-system, sans-serif; }",
-    "    .brand { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.08em; color: var(--accent); }",
-    "    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; width: 100%; }",
-    "    select, input, button { min-height: 44px; background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 16px; }",
-    "    select { flex: 1 1 120px; }",
-    "    #filterInput { flex: 2 1 180px; }",
-    "    select:focus, input:focus { outline: none; border-color: var(--accent); }",
-    "    button { cursor: pointer; border-color: var(--accent); color: var(--accent); font-weight: 600; touch-action: manipulation; transition: background 0.15s; }",
-    "    button:hover, button:active { background: rgba(250, 204, 21, 0.16); }",
-    "    main { max-width: 760px; margin: 1.25rem auto; padding: 0 1rem calc(4.5rem + env(safe-area-inset-bottom)); }",
-    "    .chapter-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; margin-bottom: 1rem; }",
-    "    h1 { margin: 0; font-weight: 400; font-size: 1.55rem; color: var(--accent); }",
-    "    .nav-btns { display: flex; gap: 0.45rem; font-family: system-ui, sans-serif; }",
-    "    .nav-btns button { min-height: 40px; padding: 0.35rem 0.75rem; font-size: 14px; }",
-    "    .verse { margin: 0.45rem 0; padding: 0.4rem 0.55rem; border-radius: 6px; cursor: pointer; touch-action: manipulation; transition: background 0.12s; }",
-    "    .verse:hover, .verse:active { background: rgba(255, 255, 255, 0.05); }",
-    "    .verse.xmas-note { border-left: 3px solid var(--accent); background: rgba(250, 204, 21, 0.08); color: var(--accent); font-style: italic; }",
-    "    .verse-num { font-family: system-ui, sans-serif; font-size: 0.74rem; font-weight: 600; color: var(--accent); vertical-align: super; margin-right: 0.4rem; user-select: none; }",
-    "    #xmasTreeBox { margin: 1.5rem auto 0; max-width: 240px; text-align: center; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 12px; background: rgba(18, 36, 27, 0.75); font-family: system-ui, sans-serif; cursor: pointer; }",
-    "    #xmasTreeBox svg { width: 120px; height: 148px; display: block; margin: 0 auto; }",
-    "    .tree-light { animation: twinkle 1.6s infinite alternate ease-in-out; }",
-    "    .tree-light:nth-child(2n) { animation-delay: 0.5s; }",
-    "    .tree-light:nth-child(3n) { animation-delay: 1s; }",
-    "    @keyframes twinkle { 0% { opacity: 0.35; } 100% { opacity: 1; } }",
-    "    .tree-caption { margin-top: 0.35rem; font-size: 0.82rem; color: var(--accent); font-weight: 600; }",
-    "    #portalView { display: none; position: fixed; inset: 0; width: 100%; height: 100dvh; background: var(--bg); z-index: 50; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }",
-    "    #portalView.active { display: block; }",
-    "    #namePromptBox, #warningScreen, #settingsModal { display: none; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1.25rem; background: radial-gradient(circle at top, #183326 0%, #0b1510 72%); }",
-    "    #settingsModal { position: fixed; inset: 0; z-index: 2147483646; background: rgba(11, 21, 16, 0.92); overflow-y: auto; }",
-    "    #namePromptBox.active, #warningScreen.active, #settingsModal.active { display: flex; }",
-    "    .warning-card { width: 100%; max-width: 500px; background: var(--surface); border: 1px solid var(--warn); border-radius: 14px; padding: 1.4rem; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); max-height: 92dvh; overflow-y: auto; }",
-    "    .warning-badge { display: inline-block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); padding: 0.25rem 0.6rem; border-radius: 999px; margin-bottom: 0.65rem; }",
-    "    .warning-card h2 { margin: 0 0 0.5rem; font-size: 1.25rem; color: var(--text); }",
-    "    .warning-card h3 { margin: 0.85rem 0 0.4rem; font-size: 1rem; color: var(--accent); }",
-    "    .warning-card p { margin: 0 0 1rem; font-size: 0.9rem; color: var(--muted); line-height: 1.5; }",
-    "    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; color: var(--text); }",
-    "    .setting-row input[type=\"checkbox\"] { width: 20px; height: 20px; min-height: 20px; accent-color: var(--accent); cursor: pointer; }",
-    "    .row-2 { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }",
-    "    .row-2 input { flex: 1 1 160px; min-height: 40px; font-size: 14px; }",
-    "    .status-note { font-size: 0.8rem; color: var(--pine); min-height: 1.1em; margin-top: 0.35rem; }",
-    "    .warning-actions { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.65rem; }",
-    "    #acceptTermsBtn, #nameSubmitBtn, #saveSettingsBtn { background: var(--accent); color: #0b1510; border-color: var(--accent); font-size: 15px; }",
-    "    #cancelWarningBtn, #nameCancelBtn, #closeSettingsBtn, .secondary-btn { background: transparent; color: var(--muted); border-color: var(--border); font-size: 14px; }",
-    "    #targetFrame { display: none; width: 100%; height: 100%; border: none; background: #ffffff; }",
-    "    #targetFrame.active { display: block; }",
-    "    #dock { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); z-index: 2147483647; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }",
-    "    #dock.controls-hidden .dock-collapsible { display: none; }",
-    "    body.in-fullscreen #toggleControlsBtn, #portalView:fullscreen #toggleControlsBtn, body:fullscreen #toggleControlsBtn { display: none; }",
-    "    #targetSelect { min-height: 42px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(18, 36, 27, 0.95); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; }",
-    "    .dock-btn { min-height: 42px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(18, 36, 27, 0.95); color: var(--accent); font-family: system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); touch-action: manipulation; }",
-    "    #banScreen { display: none; position: fixed; inset: 0; z-index: 2147483647; background: rgba(11, 21, 16, 0.98); align-items: center; justify-content: center; padding: 1.25rem; font-family: system-ui, -apple-system, sans-serif; }",
-    "    #banScreen.active { display: flex; }",
-    "    .ban-card { width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--danger); border-radius: 14px; padding: 1.5rem; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75); }",
-    "    .ban-card h2 { margin: 0 0 0.6rem; font-size: 1.25rem; color: var(--danger); }",
-    "    .ban-card p { margin: 0; font-size: 0.95rem; color: var(--text); line-height: 1.55; }",
-    "    .gate-err { color: var(--danger); font-size: 0.85rem; min-height: 1.1em; margin-top: 0.4rem; }",
-    "    @media (min-width: 640px) {",
-    "      header { padding: 0.9rem 1.75rem; }",
-    "      .controls { width: auto; }",
-    "      select, input, button { font-size: 0.9rem; min-height: 38px; }",
-    "      main { margin: 2.25rem auto; padding: 0 1.5rem 5rem; }",
-    "      h1 { font-size: 1.85rem; }",
-    "      .warning-actions { flex-direction: row-reverse; }",
-    "      .warning-actions button { flex: 1; }",
-    "    }",
-    "  </style>",
-    "</head>",
-    "<body>",
-    '  <div id="banScreen" role="alertdialog" aria-modal="true">',
-    '    <div class="ban-card">',
-    "      <h2>Access Denied</h2>",
-    "      <p>You have been banned from this website due to not complying with the terms and conditions.</p>",
-    "    </div>",
-    "  </div>",
-    '  <div id="readerView">',
-    "    <header>",
-    '      <div class="brand">CHRISTMAS BIBLE</div>',
-    '      <div class="controls">',
-    '        <select id="bookSelect" aria-label="Book"></select>',
-    '        <select id="chapterSelect" aria-label="Chapter"></select>',
-    '        <input id="filterInput" type="search" placeholder="Filter verses..." aria-label="Filter verses" />',
-    "      </div>",
-    "    </header>",
-    "    <main>",
-    '      <div class="chapter-header">',
-    '        <h1 id="passageTitle">Genesis 1</h1>',
-    '        <div class="nav-btns">',
-    '          <button id="prevChap" type="button">&larr; Prev</button>',
-    '          <button id="nextChap" type="button">Next &rarr;</button>',
-    "        </div>",
-    "      </div>",
-    '      <div id="versesContainer">Loading scripture...</div>',
-    '      <div id="xmasTreeBox" role="button" tabindex="0" aria-label="Christmas Tree">',
-    '        <svg viewBox="0 0 120 148" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
-    '          <polygon points="60,8 65,20 78,20 67,28 71,40 60,33 49,40 53,28 42,20 55,20" fill="#facc15"/>',
-    '          <polygon points="60,32 24,78 96,78" fill="#15803d"/>',
-    '          <polygon points="60,56 18,104 102,104" fill="#166534"/>',
-    '          <polygon points="60,80 12,126 108,126" fill="#14532d"/>',
-    '          <rect x="49" y="126" width="22" height="16" rx="2" fill="#78350f"/>',
-    '          <circle class="tree-light" cx="46" cy="68" r="4" fill="#ef4444"/>',
-    '          <circle class="tree-light" cx="72" cy="64" r="4" fill="#facc15"/>',
-    '          <circle class="tree-light" cx="38" cy="96" r="4" fill="#38bdf8"/>',
-    '          <circle class="tree-light" cx="62" cy="90" r="4" fill="#ef4444"/>',
-    '          <circle class="tree-light" cx="80" cy="98" r="4" fill="#facc15"/>',
-    '          <circle class="tree-light" cx="30" cy="118" r="4" fill="#facc15"/>',
-    '          <circle class="tree-light" cx="56" cy="115" r="4" fill="#38bdf8"/>',
-    '          <circle class="tree-light" cx="86" cy="118" r="4" fill="#ef4444"/>',
-    "        </svg>",
-    '        <div class="tree-caption">Merry Christmas &amp; Happy New Year!</div>',
-    "      </div>",
-    "    </main>",
-    "  </div>",
-    '  <div id="portalView" aria-label="Embedded Portal">',
-    '    <div id="namePromptBox" role="dialog" aria-modal="true" aria-labelledby="namePromptTitle">',
-    '      <div class="warning-card" style="border-color:var(--accent)">',
-    '        <div class="warning-badge" style="color:var(--accent);background:rgba(250,204,21,0.14);border-color:rgba(250,204,21,0.4)">Verification</div>',
-    '        <h2 id="namePromptTitle">Enter Your Name</h2>',
-    "        <p>Merry Christmas and have a Happy New Year! Please enter your name before continuing.</p>",
-    '        <form id="namePromptForm" class="warning-actions" style="flex-direction:column">',
-    '          <input id="portalNameInput" type="text" maxlength="60" placeholder="Your name" required />',
-    '          <div class="warning-actions">',
-    '            <button id="nameSubmitBtn" type="submit">Continue</button>',
-    '            <button id="nameCancelBtn" type="button">Back to Bible</button>',
-    "          </div>",
-    "        </form>",
-    '        <div id="portalNameErr" class="gate-err"></div>',
-    "      </div>",
-    "    </div>",
-    '    <div id="warningScreen" role="dialog" aria-modal="true" aria-labelledby="warningTitle">',
-    '      <div class="warning-card">',
-    '        <div class="warning-badge">Merry Christmas &amp; Happy New Year!</div>',
-    '        <h2 id="warningTitle">Merry Christmas and have a Happy New Year!</h2>',
-    '        <p id="warningDetail">Merry Christmas and have a Happy New Year! Please review and accept the terms and conditions before continuing.</p>',
-    '        <div class="warning-actions">',
-    '          <button id="acceptTermsBtn" type="button">I Accept Terms and Conditions</button>',
-    '          <button id="cancelWarningBtn" type="button">Back to Bible</button>',
-    "        </div>",
-    "      </div>",
-    "    </div>",
-    '    <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">',
-    '      <div class="warning-card" style="border-color:var(--accent)">',
-    '        <div class="warning-badge" style="color:var(--accent);background:rgba(250,204,21,0.14);border-color:rgba(250,204,21,0.4)">Settings</div>',
-    '        <h2 id="settingsTitle">Portal Settings</h2>',
-    '        <label class="setting-row"><span>Auto-hide dock controls in fullscreen</span><input id="autoHideFullscreenCheckbox" type="checkbox" checked /></label>',
-    '        <label class="setting-row"><span>Remember terms acceptance</span><input id="rememberTermsCheckbox" type="checkbox" checked /></label>',
-    "        <h3>Save &amp; Load Progress</h3>",
-    '        <div class="row-2">',
-    '          <button id="saveProgressBtn" class="secondary-btn" type="button">Save Progress</button>',
-    '          <button id="loadProgressBtn" class="secondary-btn" type="button">Load Progress</button>',
-    '          <button id="resetSavedNameBtn" class="secondary-btn" type="button">Change Saved Name</button>',
-    "        </div>",
-    '        <div id="progressStatus" class="status-note"></div>',
-    "        <h3>Request a Website</h3>",
-    '        <form id="requestSiteForm">',
-    '          <div class="row-2">',
-    '            <input id="reqSiteName" type="text" maxlength="80" placeholder="Site name (e.g. Example)" required />',
-    '            <input id="reqSiteUrl" type="url" maxlength="200" placeholder="https://example.com" required />',
-    '          </div>',
-    '          <button id="submitSiteRequestBtn" class="secondary-btn" type="submit" style="width:100%">Request Website</button>',
-    '          <div id="requestSiteStatus" class="status-note"></div>',
-    "        </form>",
-    '        <div class="warning-actions">',
-    '          <button id="saveSettingsBtn" type="button">Save Settings</button>',
-    '          <button id="closeSettingsBtn" type="button">Close</button>',
-    "        </div>",
-    "      </div>",
-    "    </div>",
-    '    <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allow="accelerometer; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; clipboard-read; clipboard-write; xr-spatial-tracking; gamepad; fullscreen" allowfullscreen></iframe>',
-    '    <div id="dock">',
-    '      <select id="targetSelect" class="dock-collapsible" aria-label="Portal Destination"></select>',
-    '      <button id="bibleBtn" class="dock-btn dock-collapsible" type="button">Bible</button>',
-    '      <button id="reloadBtn" class="dock-btn dock-collapsible" type="button">Reload</button>',
-    '      <button id="fullscreenBtn" class="dock-btn dock-collapsible" type="button">Fullscreen</button>',
-    '      <button id="settingsBtn" class="dock-btn dock-collapsible" type="button">Settings</button>',
-    '      <button id="toggleControlsBtn" class="dock-btn" type="button" aria-pressed="false">Toggle Controls</button>',
-    "    </div>",
-    "  </div>",
-    '  <script type="module">',
-    '    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";',
-    '    import { getFirestore, doc, getDoc, setDoc, addDoc, collection, getDocs, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";',
-    "    const FIREBASE_CONFIG = " + JSON.stringify(FIREBASE_CONFIG) + ";",
-    "    const CLIENT_IP = " + JSON.stringify(clientIp) + ";",
-    "    let db = null;",
-    "    try { db = getFirestore(initializeApp(FIREBASE_CONFIG)); } catch {}",
-    '    const banScreen = document.getElementById("banScreen");',
-    '    const readerView = document.getElementById("readerView");',
-    '    const portalView = document.getElementById("portalView");',
-    '    const namePromptBox = document.getElementById("namePromptBox");',
-    '    const warningScreen = document.getElementById("warningScreen");',
-    '    const targetFrame = document.getElementById("targetFrame");',
-    '    const namePromptForm = document.getElementById("namePromptForm");',
-    '    const portalNameInput = document.getElementById("portalNameInput");',
-    '    const portalNameErr = document.getElementById("portalNameErr");',
-    '    const progressStatus = document.getElementById("progressStatus");',
-    '    const requestSiteStatus = document.getElementById("requestSiteStatus");',
-    "    function showBanScreen() {",
-    "      targetFrame.classList.remove('active');",
-    "      targetFrame.src = '';",
-    "      banScreen.classList.add('active');",
-    "    }",
-    "    async function isIpBanned(ip) {",
-    "      if (!db || !ip || ip === 'unknown') return false;",
-    "      try {",
-    "        const directSnap = await getDoc(doc(db, 'banned_users', ip));",
-    "        if (directSnap.exists()) return true;",
-    "        const encodedSnap = await getDoc(doc(db, 'banned_users', encodeURIComponent(ip)));",
-    "        if (encodedSnap.exists()) return true;",
-    "        const qSnap = await getDocs(query(collection(db, 'banned_users'), where('ip', '==', ip)));",
-    "        return !qSnap.empty;",
-    "      } catch { return false; }",
-    "    }",
-    "    window.savePortalProgressToCloud = async function(snapshot) {",
-    "      localStorage.setItem('christmas_portal_save', JSON.stringify(snapshot));",
-    "      if (db && CLIENT_IP && CLIENT_IP !== 'unknown') {",
-    "        try {",
-    "          await setDoc(doc(db, 'portal_saves', encodeURIComponent(CLIENT_IP)), { ...snapshot, ip: CLIENT_IP, updatedAt: serverTimestamp() }, { merge: true });",
-    "        } catch {}",
-    "      }",
-    "    };",
-    "    window.loadPortalProgressFromCloud = async function() {",
-    "      let saved = null;",
-    "      try { const raw = localStorage.getItem('christmas_portal_save'); if (raw) saved = JSON.parse(raw); } catch {}",
-    "      if (db && CLIENT_IP && CLIENT_IP !== 'unknown') {",
-    "        try {",
-    "          const snap = await getDoc(doc(db, 'portal_saves', encodeURIComponent(CLIENT_IP)));",
-    "          if (snap.exists()) { const cloudData = snap.data(); if (!saved || (cloudData.savedAt || 0) >= (saved.savedAt || 0)) saved = cloudData; }",
-    "        } catch {}",
-    "      }",
-    "      return saved;",
-    "    };",
-    "    window.submitWebsiteRequest = async function(name, url) {",
-    "      const entry = { name, url, ip: CLIENT_IP, createdAt: Date.now() };",
-    "      let existing = [];",
-    "      try { existing = JSON.parse(localStorage.getItem('christmas_site_requests') || '[]'); } catch {}",
-    "      existing.push(entry);",
-    "      localStorage.setItem('christmas_site_requests', JSON.stringify(existing));",
-    "      if (db) {",
-    "        try { await addDoc(collection(db, 'website_requests'), { ...entry, serverCreatedAt: serverTimestamp() }); } catch {}",
-    "      }",
-    "    };",
-    "    window.handleLuke2454Trigger = async function() {",
-    "      readerView.classList.add('hidden');",
-    "      portalView.classList.add('active');",
-    "      namePromptBox.classList.remove('active');",
-    "      warningScreen.classList.remove('active');",
-    "      targetFrame.classList.remove('active');",
-    "      targetFrame.src = '';",
-    "      if (await isIpBanned(CLIENT_IP)) { showBanScreen(); return; }",
-    "      const localName = (localStorage.getItem('portal_user_name') || '').trim();",
-    "      if (!localName) { namePromptBox.classList.add('active'); portalNameInput.focus(); return; }",
-    "      window.openPortalAfterGate();",
-    "    };",
-    "    namePromptForm.addEventListener('submit', async function(e) {",
-    "      e.preventDefault();",
-    "      const entered = (portalNameInput.value || '').trim();",
-    "      if (!entered) { portalNameErr.textContent = 'Please enter your name.'; return; }",
-    "      localStorage.setItem('portal_user_name', entered);",
-    "      if (db && CLIENT_IP && CLIENT_IP !== 'unknown') {",
-    "        try { await setDoc(doc(db, 'portal_users', encodeURIComponent(CLIENT_IP)), { name: entered, ip: CLIENT_IP, updatedAt: serverTimestamp() }, { merge: true }); } catch {}",
-    "      }",
-    "      namePromptBox.classList.remove('active');",
-    "      window.openPortalAfterGate();",
-    "    });",
-    "    document.getElementById('nameCancelBtn').addEventListener('click', function() {",
-    "      namePromptBox.classList.remove('active');",
-    "      portalView.classList.remove('active');",
-    "      readerView.classList.remove('hidden');",
-    "    });",
-    "    document.getElementById('requestSiteForm').addEventListener('submit', async function(e) {",
-    "      e.preventDefault();",
-    "      const sName = (document.getElementById('reqSiteName').value || '').trim();",
-    "      const sUrl = (document.getElementById('reqSiteUrl').value || '').trim();",
-    "      if (!sName || !sUrl) return;",
-    "      await window.submitWebsiteRequest(sName, sUrl);",
-    "      document.getElementById('reqSiteName').value = '';",
-    "      document.getElementById('reqSiteUrl').value = '';",
-    "      requestSiteStatus.textContent = 'Request submitted for ' + sName + '!';",
-    "    });",
-    "    document.getElementById('saveProgressBtn').addEventListener('click', async function() {",
-    "      if (typeof window.collectAndSaveProgress === 'function') {",
-    "        await window.collectAndSaveProgress();",
-    "        progressStatus.textContent = 'Progress saved!';",
-    "      }",
-    "    });",
-    "    document.getElementById('loadProgressBtn').addEventListener('click', async function() {",
-    "      if (typeof window.applySavedProgress === 'function') {",
-    "        const ok = await window.applySavedProgress();",
-    "        progressStatus.textContent = ok ? 'Progress loaded!' : 'No saved progress found.';",
-    "      }",
-    "    });",
-    "  </" + "script>",
-    "  <script>",
-    "    (function () {",
-    "      const BOOKS = " + booksJson + ";",
-    "      const TARGETS_LIST = " + targetListJson + ";",
-    '      const HOLIDAY_GREETING = "Merry Christmas and have a Happy New Year!";',
-    '      const bookSelect = document.getElementById("bookSelect");',
-    '      const chapterSelect = document.getElementById("chapterSelect");',
-    '      const filterInput = document.getElementById("filterInput");',
-    '      const passageTitle = document.getElementById("passageTitle");',
-    '      const versesContainer = document.getElementById("versesContainer");',
-    '      const xmasTreeBox = document.getElementById("xmasTreeBox");',
-    '      const prevChap = document.getElementById("prevChap");',
-    '      const nextChap = document.getElementById("nextChap");',
-    '      const readerView = document.getElementById("readerView");',
-    '      const portalView = document.getElementById("portalView");',
-    '      const warningScreen = document.getElementById("warningScreen");',
-    '      const warningDetail = document.getElementById("warningDetail");',
-    '      const settingsModal = document.getElementById("settingsModal");',
-    '      const autoHideFullscreenCheckbox = document.getElementById("autoHideFullscreenCheckbox");',
-    '      const rememberTermsCheckbox = document.getElementById("rememberTermsCheckbox");',
-    '      const acceptTermsBtn = document.getElementById("acceptTermsBtn");',
-    '      const cancelWarningBtn = document.getElementById("cancelWarningBtn");',
-    '      const targetFrame = document.getElementById("targetFrame");',
-    '      const targetSelect = document.getElementById("targetSelect");',
-    '      const dock = document.getElementById("dock");',
-    '      const toggleControlsBtn = document.getElementById("toggleControlsBtn");',
-    "      let currentVerses = [];",
-    "      let currentBook = BOOKS[0];",
-    "      let currentChapter = 1;",
-    "      let termsAccepted = false;",
-    "      let controlsHidden = false;",
-    "      let autoHideFullscreen = true;",
-    "      let rememberTerms = true;",
-    "      let lastTriggerAt = 0;",
-    "      window.collectAndSaveProgress = async function() {",
-    "        const snapshot = {",
-    "          bookId: currentBook.id,",
-    "          chapter: currentChapter,",
-    "          filter: filterInput.value || '',",
-    "          selectedTarget: targetSelect.value,",
-    "          autoHideFullscreen,",
-    "          rememberTerms,",
-    "          savedAt: Date.now()",
-    "        };",
-    "        if (typeof window.savePortalProgressToCloud === 'function') await window.savePortalProgressToCloud(snapshot);",
-    "      };",
-    "      window.applySavedProgress = async function() {",
-    "        if (typeof window.loadPortalProgressFromCloud !== 'function') return false;",
-    "        const data = await window.loadPortalProgressFromCloud();",
-    "        if (!data) return false;",
-    "        if (typeof data.autoHideFullscreen === 'boolean') autoHideFullscreen = data.autoHideFullscreen;",
-    "        if (typeof data.rememberTerms === 'boolean') rememberTerms = data.rememberTerms;",
-    "        autoHideFullscreenCheckbox.checked = autoHideFullscreen;",
-    "        rememberTermsCheckbox.checked = rememberTerms;",
-    "        if (data.selectedTarget && TARGETS_LIST.some((t) => t.url === data.selectedTarget)) targetSelect.value = data.selectedTarget;",
-    "        if (typeof data.filter === 'string') filterInput.value = data.filter;",
-    "        const matchedBook = BOOKS.find((b) => b.id === data.bookId) || BOOKS[0];",
-    "        const matchedChap = Math.min(Math.max(Number(data.chapter) || 1, 1), matchedBook.chapters);",
-    "        await loadPassage(matchedBook, matchedChap);",
-    "        return true;",
-    "      };",
-    "      function syncFullscreenState() {",
-    "        const isFs = Boolean(document.fullscreenElement);",
-    "        document.body.classList.toggle('in-fullscreen', isFs);",
-    "        toggleControlsBtn.style.display = isFs ? 'none' : '';",
-    "        if (autoHideFullscreen) setControlsHidden(isFs);",
-    "      }",
-    "      function setControlsHidden(hidden) {",
-    "        controlsHidden = Boolean(hidden);",
-    "        dock.classList.toggle('controls-hidden', controlsHidden);",
-    "        toggleControlsBtn.setAttribute('aria-pressed', controlsHidden ? 'true' : 'false');",
-    "        toggleControlsBtn.textContent = controlsHidden ? 'Show Controls' : 'Toggle Controls';",
-    "      }",
-    "      toggleControlsBtn.addEventListener('click', function() { setControlsHidden(!controlsHidden); });",
-    "      document.addEventListener('fullscreenchange', syncFullscreenState);",
-    "      syncFullscreenState();",
-    "      document.getElementById('settingsBtn').addEventListener('click', function() {",
-    "        autoHideFullscreenCheckbox.checked = autoHideFullscreen;",
-    "        rememberTermsCheckbox.checked = rememberTerms;",
-    "        settingsModal.classList.add('active');",
-    "      });",
-    "      document.getElementById('saveSettingsBtn').addEventListener('click', async function() {",
-    "        autoHideFullscreen = Boolean(autoHideFullscreenCheckbox.checked);",
-    "        rememberTerms = Boolean(rememberTermsCheckbox.checked);",
-    "        if (!rememberTerms) termsAccepted = false;",
-    "        await window.collectAndSaveProgress();",
-    "        settingsModal.classList.remove('active');",
-    "        syncFullscreenState();",
-    "      });",
-    "      document.getElementById('closeSettingsBtn').addEventListener('click', function() { settingsModal.classList.remove('active'); });",
-    "      document.getElementById('resetSavedNameBtn').addEventListener('click', function() {",
-    "        try { localStorage.removeItem('portal_user_name'); } catch {}",
-    "        settingsModal.classList.remove('active');",
-    "        if (typeof window.handleLuke2454Trigger === 'function') window.handleLuke2454Trigger();",
-    "      });",
-    "      function isBlockedUrl(u) { return String(u || '').toLowerCase().includes('2610moon.firebaseapp.com'); }",
-    "      TARGETS_LIST.forEach((t) => {",
-    "        const opt = document.createElement('option');",
-    "        opt.value = t.url;",
-    "        opt.textContent = t.label;",
-    "        targetSelect.appendChild(opt);",
-    "      });",
-    "      function getSelectedTargetObj() {",
-    "        return TARGETS_LIST.find((t) => t.url === targetSelect.value) || TARGETS_LIST[0];",
-    "      }",
-    "      function loadSelectedTargetIntoFrame() {",
-    "        const t = getSelectedTargetObj();",
-    "        targetFrame.src = isBlockedUrl(t.url) ? '' : t.url;",
-    "        targetFrame.classList.add('active');",
-    "      }",
-    "      window.openPortalAfterGate = function() {",
-    "        const t = getSelectedTargetObj();",
-    "        warningDetail.textContent = HOLIDAY_GREETING + (t && t.note ? ' ' + t.note : '');",
-    "        if (termsAccepted && rememberTerms) { warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); }",
-    "        else { warningScreen.classList.add('active'); targetFrame.classList.remove('active'); }",
-    "      };",
-    "      acceptTermsBtn.addEventListener('click', function() { termsAccepted = true; warningScreen.classList.remove('active'); loadSelectedTargetIntoFrame(); });",
-    "      cancelWarningBtn.addEventListener('click', function() { warningScreen.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
-    "      targetSelect.addEventListener('change', function() { const t = getSelectedTargetObj(); warningDetail.textContent = HOLIDAY_GREETING + (t && t.note ? ' ' + t.note : ''); if (!(termsAccepted && rememberTerms)) { targetFrame.classList.remove('active'); warningScreen.classList.add('active'); } else loadSelectedTargetIntoFrame(); });",
-    "      document.getElementById('bibleBtn').addEventListener('click', function() { setControlsHidden(false); settingsModal.classList.remove('active'); targetFrame.src = ''; targetFrame.classList.remove('active'); warningScreen.classList.remove('active'); portalView.classList.remove('active'); readerView.classList.remove('hidden'); });",
-    "      document.getElementById('reloadBtn').addEventListener('click', function() { if (!(termsAccepted && rememberTerms)) return; targetFrame.src = targetSelect.value; targetFrame.classList.add('active'); });",
-    "      document.getElementById('fullscreenBtn').addEventListener('click', async function() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch {} });",
-    "      BOOKS.forEach((b) => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name; bookSelect.appendChild(o); });",
-    "      function populateChapters(book, selectedChap) { chapterSelect.innerHTML = ''; for (let c = 1; c <= book.chapters; c++) { const o = document.createElement('option'); o.value = c; o.textContent = 'Chapter ' + c; if (c === selectedChap) o.selected = true; chapterSelect.appendChild(o); } }",
-    "      function renderVerses(queryText) {",
-    "        const q = (queryText || '').trim().toLowerCase();",
-    "        const baseList = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses;",
-    "        const versesHtml = baseList.length ? baseList.map((v) => '<p class=\"verse\" data-verse=\"' + v.verse + '\"><span class=\"verse-num\">' + v.verse + '</span>' + v.text + '</p>').join('') : '<p>No matching verses.</p>';",
-    "        const xmasVerseHtml = '<p class=\"verse xmas-note\" data-xmas=\"true\" role=\"button\" tabindex=\"0\"><span class=\"verse-num\">&hearts;</span>Merry Christmas!</p>';",
-    "        versesContainer.innerHTML = versesHtml + xmasVerseHtml;",
-    "      }",
-    "      function triggerXmasPortal() {",
-    "        if (currentBook.id === 'luke' && currentChapter === 24) {",
-    "          const now = Date.now();",
-    "          if (now - lastTriggerAt < 500) return;",
-    "          lastTriggerAt = now;",
-    "          if (typeof window.handleLuke2454Trigger === 'function') window.handleLuke2454Trigger();",
-    "        }",
-    "      }",
-    "      versesContainer.addEventListener('click', function(e) { if (e.target && e.target.closest && e.target.closest('.verse.xmas-note[data-xmas=\"true\"]')) triggerXmasPortal(); });",
-    "      versesContainer.addEventListener('pointerup', function(e) { if ((e.pointerType === 'touch' || e.pointerType === 'pen') && e.target && e.target.closest && e.target.closest('.verse.xmas-note[data-xmas=\"true\"]')) triggerXmasPortal(); });",
-    "      versesContainer.addEventListener('keydown', function(e) { if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('.verse.xmas-note[data-xmas=\"true\"]')) { e.preventDefault(); triggerXmasPortal(); } });",
-    "      xmasTreeBox.addEventListener('click', function() { triggerXmasPortal(); });",
-    "      xmasTreeBox.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerXmasPortal(); } });",
-    "      async function loadPassage(book, chapter) { currentBook = book; currentChapter = chapter; bookSelect.value = book.id; populateChapters(book, chapter); passageTitle.textContent = book.name + ' ' + chapter; versesContainer.textContent = 'Loading scripture...'; try { const res = await fetch('https://bible-api.com/' + encodeURIComponent(book.name + ' ' + chapter)); const data = await res.json(); currentVerses = Array.isArray(data.verses) ? data.verses : []; renderVerses(filterInput.value); } catch { currentVerses = []; renderVerses(filterInput.value); } }",
-    "      bookSelect.addEventListener('change', function() { const b = BOOKS.find((x) => x.id === bookSelect.value) || BOOKS[0]; loadPassage(b, 1); });",
-    "      chapterSelect.addEventListener('change', function() { loadPassage(currentBook, Number(chapterSelect.value) || 1); });",
-    "      filterInput.addEventListener('input', function() { renderVerses(filterInput.value); });",
-    "      prevChap.addEventListener('click', function() { if (currentChapter > 1) loadPassage(currentBook, currentChapter - 1); else { const idx = BOOKS.findIndex((b) => b.id === currentBook.id); if (idx > 0) loadPassage(BOOKS[idx - 1], BOOKS[idx - 1].chapters); } });",
-    "      nextChap.addEventListener('click', function() { if (currentChapter < currentBook.chapters) loadPassage(currentBook, currentChapter + 1); else { const idx = BOOKS.findIndex((b) => b.id === currentBook.id); if (idx < BOOKS.length - 1) loadPassage(BOOKS[idx + 1], 1); } });",
-    "      loadPassage(BOOKS[0], 1);",
-    "    })();",
-    "  </" + "script>",
-    "</body>",
-    "</html>"
-  ].join("\n");
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>New Year's Bible &amp; Wisdom Owl</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --surface: #111933;
+      --surface-2: #192447;
+      --text: #f6f8ff;
+      --muted: #a3b2d9;
+      --gold: #facc15;
+      --gold-soft: rgba(250, 204, 21, 0.14);
+      --border: #263566;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1b2854 0%, var(--bg) 70%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .hidden { display: none !important; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.75rem; padding: 0.75rem 1rem;
+      background: rgba(17, 25, 51, 0.94); border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+    .brand-row { display: flex; align-items: center; gap: 0.65rem; }
+    .brand-title { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.05em; color: var(--gold); }
+    .brand-sub { font-size: 0.74rem; color: var(--muted); }
+    .top-badges { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.3rem 0.65rem; border-radius: 999px;
+      background: var(--gold-soft); border: 1px solid rgba(250, 204, 21, 0.35);
+      color: var(--gold); font-size: 0.78rem; font-weight: 700;
+    }
+    button, select, input, textarea {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.92rem; min-height: 40px;
+    }
+    button {
+      cursor: pointer; border-color: var(--gold); color: var(--gold); font-weight: 600;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--gold-soft); }
+    .btn-primary { background: var(--gold); color: #0b1020; border-color: var(--gold); }
+    .btn-primary:hover { background: #fde047; }
+    .btn-muted { border-color: var(--border); color: var(--muted); }
+    main { max-width: 820px; margin: 1.25rem auto; padding: 0 1rem 4rem; }
+    .card {
+      background: rgba(17, 25, 51, 0.9); border: 1px solid var(--border);
+      border-radius: 14px; padding: 1rem 1.15rem; margin-bottom: 1rem;
+    }
+    .votd-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; }
+    .votd-ref { font-weight: 700; color: var(--gold); margin-top: 0.25rem; cursor: pointer; }
+    .controls-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+    .controls-grid select { flex: 1 1 130px; }
+    .controls-grid input { flex: 2 1 190px; }
+    .recent-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
+    .recent-chip {
+      font-size: 0.78rem; padding: 0.25rem 0.6rem; min-height: auto;
+      border-radius: 999px; border-color: var(--border); color: var(--muted);
+    }
+    .chapter-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.55rem; margin-bottom: 0.85rem; }
+    .chapter-head h1 { margin: 0; font-family: Georgia, serif; font-size: 1.5rem; color: var(--gold); font-weight: 400; }
+    .verse-row {
+      font-family: Georgia, serif; margin: 0.4rem 0; padding: 0.45rem 0.65rem;
+      border-radius: 8px; cursor: pointer; transition: background 0.12s;
+    }
+    .verse-row:hover { background: rgba(250, 204, 21, 0.08); }
+    .verse-num { font-family: system-ui, sans-serif; font-size: 0.74rem; color: var(--gold); font-weight: 700; margin-right: 0.45rem; vertical-align: super; }
+    .verse-art-box {
+      display: flex; justify-content: center; align-items: center;
+      padding: 1rem; border-radius: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); margin: 1rem 0;
+    }
+    .verse-art-box svg { max-width: 100%; height: auto; }
+    .ai-box { background: rgba(8, 13, 26, 0.75); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; margin-top: 0.85rem; }
+    .chat-log { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.75rem 0; }
+    .chat-msg { padding: 0.5rem 0.7rem; border-radius: 8px; font-size: 0.88rem; }
+    .chat-user { background: rgba(56, 189, 248, 0.16); align-self: flex-end; max-width: 85%; }
+    .chat-ai { background: var(--surface-2); align-self: flex-start; max-width: 90%; }
+    .chat-form { display: flex; gap: 0.5rem; }
+    .chat-form input { flex: 1; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100; background: rgba(5, 8, 18, 0.92);
+      display: flex; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto;
+    }
+    .modal-card {
+      width: 100%; max-width: 520px; background: var(--surface);
+      border: 1px solid var(--gold); border-radius: 16px; padding: 1.35rem;
+      max-height: 92dvh; overflow-y: auto;
+    }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem;
+    }
+    .setting-row input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; accent-color: var(--gold); }
+    .ascension-card {
+      text-align: center; border-color: var(--gold);
+      background: radial-gradient(circle at top, #3b2f0b 0%, #111933 65%);
+      box-shadow: 0 0 45px rgba(250, 204, 21, 0.25);
+    }
+    .admin-list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--bg);
+      border: 1px solid var(--border); margin-top: 0.4rem; font-size: 0.84rem;
+    }
+    #portalView { position: fixed; inset: 0; z-index: 120; background: var(--bg); }
+    #targetFrame { width: 100%; height: 100%; border: none; background: #fff; }
+    #dock {
+      position: fixed; bottom: 14px; right: 14px; z-index: 130;
+      display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;
+    }
+    .status-note { font-size: 0.8rem; color: var(--ok); min-height: 1.1em; margin-top: 0.3rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-row">
+      <svg width="42" height="42" viewBox="0 0 64 64" aria-label="Wisdom Owl with crown of thorns">
+        <circle cx="32" cy="36" r="18" fill="#5c4033" stroke="#d4a373" stroke-width="2"/>
+        <ellipse cx="32" cy="40" rx="11" ry="12" fill="#e9d8a6"/>
+        <circle cx="25" cy="31" r="5" fill="#fff"/>
+        <circle cx="39" cy="31" r="5" fill="#fff"/>
+        <circle cx="25" cy="31" r="2.2" fill="#111"/>
+        <circle cx="39" cy="31" r="2.2" fill="#111"/>
+        <polygon points="32,33 28,39 36,39" fill="#f59e0b"/>
+        <path d="M18 19 Q32 14 46 19" fill="none" stroke="#8b5a2b" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M22 17 L20 12 M28 15 L29 10 M35 15 L36 10 M42 17 L44 12" stroke="#5c3a21" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="brand-title">NEW YEAR'S BIBLE 2027</div>
+        <div class="brand-sub">Wisdom Owl Edition</div>
+      </div>
+    </div>
+    <div class="top-badges">
+      <span class="pill" id="streakBadge">Streak: 1 day</span>
+      <button id="openSettingsBtn" type="button">Settings</button>
+    </div>
+  </header>
+
+  <main id="readerView">
+    <div class="card">
+      <div class="votd-label">Verse of the Day</div>
+      <div id="votdText" style="margin-top:0.2rem;font-family:Georgia,serif;">For I know the plans I have for you...</div>
+      <div class="votd-ref" id="votdRef">Jeremiah 29:11</div>
+    </div>
+
+    <div class="card">
+      <div class="controls-grid">
+        <select id="bookSelect" aria-label="Book"></select>
+        <select id="chapterSelect" aria-label="Chapter"></select>
+        <input id="searchInput" type="search" placeholder="Search verses in chapter..." aria-label="Search verses" />
+      </div>
+      <div id="recentContainer" class="hidden">
+        <div style="font-size:0.75rem;color:var(--muted);">Recently Visited</div>
+        <div class="recent-bar" id="recentBar"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chapter-head">
+        <h1 id="passageTitle">Genesis 1</h1>
+        <div style="display:flex;gap:0.4rem;">
+          <button id="prevChapBtn" type="button">&larr; Prev</button>
+          <button id="nextChapBtn" type="button">Next &rarr;</button>
+        </div>
+      </div>
+      <div id="versesList">Loading scripture...</div>
+    </div>
+  </main>
+
+  <main id="versePageView" class="hidden">
+    <div style="margin-bottom:0.85rem;">
+      <button id="backToChapterBtn" type="button">&larr; Back to Chapter</button>
+    </div>
+    <div class="card">
+      <h1 id="vpTitle" style="margin:0 0 0.5rem;color:var(--gold);font-family:Georgia,serif;">Luke 24:54</h1>
+      <p id="vpText" style="font-family:Georgia,serif;font-size:1.15rem;margin:0;"></p>
+      <div class="verse-art-box" id="vpArtBox"></div>
+      <button id="wantMoreBtn" class="btn-primary" type="button" style="width:100%;margin-top:0.5rem;">Want to know more</button>
+      <div id="aiSection" class="ai-box hidden">
+        <div style="font-size:0.78rem;color:var(--accent);font-weight:700;">AI Summary</div>
+        <div id="aiSummaryText" style="margin-top:0.3rem;font-size:0.9rem;"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:0.85rem 0;" />
+        <div style="font-size:0.78rem;color:var(--gold);font-weight:700;">Ask a Question</div>
+        <div class="chat-log" id="chatLog"></div>
+        <form class="chat-form" id="chatForm">
+          <input id="chatInput" type="text" placeholder="Ask about this verse..." required />
+          <button class="btn-primary" type="submit">Ask</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <div id="ascensionModal" class="modal-backdrop hidden">
+    <div class="modal-card ascension-card">
+      <h2 style="color:var(--gold);margin:0 0 0.5rem;">You have ascended to heaven</h2>
+      <svg viewBox="0 0 260 150" width="240" height="140" aria-label="Owl with gold crown standing beside God before His throne">
+        <rect x="0" y="0" width="260" height="150" rx="14" fill="rgba(250,204,21,0.08)"/>
+        <rect x="92" y="18" width="76" height="98" rx="10" fill="#eab308" stroke="#fef08a" stroke-width="3"/>
+        <rect x="106" y="30" width="48" height="62" rx="6" fill="#fef9c3" opacity="0.35"/>
+        <circle cx="130" cy="52" r="14" fill="#fffbeb"/>
+        <rect x="114" y="68" width="32" height="50" rx="8" fill="#fef3c7"/>
+        <circle cx="130" cy="52" r="22" fill="none" stroke="#facc15" stroke-width="2" opacity="0.7"/>
+        <g transform="translate(178,76)">
+          <circle cx="22" cy="30" r="16" fill="#5c4033" stroke="#facc15" stroke-width="2"/>
+          <ellipse cx="22" cy="34" rx="10" ry="11" fill="#fef3c7"/>
+          <circle cx="16" cy="25" r="4.5" fill="#fff"/>
+          <circle cx="28" cy="25" r="4.5" fill="#fff"/>
+          <circle cx="16" cy="25" r="2" fill="#111"/>
+          <circle cx="28" cy="25" r="2" fill="#111"/>
+          <polygon points="22,27 18,32 26,32" fill="#f59e0b"/>
+          <polygon points="10,15 15,6 22,12 29,6 34,15" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+        </g>
+      </svg>
+      <p style="color:var(--muted);font-size:0.9rem;margin:0.5rem 0 1rem;">Choose your portal role:</p>
+      <div style="display:flex;gap:0.65rem;justify-content:center;flex-wrap:wrap;">
+        <button id="chooseUserBtn" class="btn-primary" type="button">User</button>
+        <button id="chooseAdminBtn" type="button">Admin</button>
+        <button id="closeAscensionBtn" class="btn-muted" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="adminModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 style="margin:0 0 0.5rem;color:var(--gold);">Admin Panel</h2>
+      <div id="adminPinBox">
+        <p style="font-size:0.86rem;color:var(--muted);margin:0 0 0.5rem;">Enter admin passcode (default: <code>2027</code>):</p>
+        <div style="display:flex;gap:0.5rem;">
+          <input id="adminPinInput" type="password" placeholder="Passcode" style="flex:1;" />
+          <button id="adminLoginBtn" class="btn-primary" type="button">Unlock</button>
+        </div>
+        <div id="adminPinErr" style="color:var(--danger);font-size:0.82rem;margin-top:0.35rem;"></div>
+      </div>
+      <div id="adminControls" class="hidden">
+        <h3 style="margin:0.75rem 0 0.35rem;font-size:0.95rem;color:var(--accent);">Manage Proxied Websites</h3>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+          <input id="adminSiteLabel" type="text" placeholder="Label" style="flex:1 1 110px;" />
+          <input id="adminSiteUrl" type="url" placeholder="https://..." style="flex:2 1 170px;" />
+          <button id="adminAddSiteBtn" type="button">Add</button>
+        </div>
+        <div id="adminSiteList"></div>
+
+        <h3 style="margin:0.85rem 0 0.35rem;font-size:0.95rem;color:var(--accent);">Manage People / Users</h3>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+          <input id="adminPersonInput" type="text" placeholder="Name or IP" style="flex:1;" />
+          <button id="adminBanBtn" type="button">Ban</button>
+        </div>
+        <div id="adminBanList"></div>
+      </div>
+      <div style="margin-top:1rem;text-align:right;">
+        <button id="closeAdminBtn" class="btn-muted" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 style="margin:0 0 0.5rem;color:var(--gold);">Settings</h2>
+      <label class="setting-row"><span>Enable AI (FreeLLMAPI)</span><input id="setAiEnabled" type="checkbox" checked /></label>
+      <label class="setting-row"><span>Focus Mode (disables Luke 24:54 trigger)</span><input id="setFocusMode" type="checkbox" /></label>
+      <div style="margin-top:0.75rem;">
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.25rem;">FreeLLMAPI URL</div>
+        <input id="setApiUrl" type="url" style="width:100%;" placeholder="http://127.0.0.1:31415/v1/chat/completions" />
+      </div>
+      <div style="margin-top:0.55rem;">
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.25rem;">FreeLLMAPI Key (stored locally in your browser)</div>
+        <input id="setApiKey" type="password" style="width:100%;" placeholder="freellmapi-..." />
+      </div>
+      <div style="margin-top:0.85rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <button id="clearHistoryBtn" class="btn-muted" type="button">Clear History</button>
+        <button id="saveSettingsBtn" class="btn-primary" type="button">Save Settings</button>
+        <button id="closeSettingsBtn" class="btn-muted" type="button">Close</button>
+      </div>
+      <div id="settingsStatus" class="status-note"></div>
+    </div>
+  </div>
+
+  <div id="portalView" class="hidden">
+    <iframe id="targetFrame" src="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock" allowfullscreen></iframe>
+    <div id="dock">
+      <select id="targetSelect" aria-label="Destination"></select>
+      <button id="dockWarningBtn" class="hidden" type="button" style="border-color:var(--danger);color:#fca5a5;">Warning</button>
+      <button id="backBibleBtn" type="button">Bible</button>
+      <button id="reloadFrameBtn" type="button">Reload</button>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const BOOKS = ${booksJson};
+      const DEFAULT_TARGETS = ${targetListJson};
+      const CLIENT_IP = ${JSON.stringify(clientIp)};
+      const LS_SETTINGS = "ny_bible_settings";
+      const LS_HISTORY = "ny_bible_recent";
+      const LS_STREAK = "ny_bible_streak";
+      const LS_CUSTOM_SITES = "ny_bible_custom_sites";
+      const LS_BANNED = "ny_bible_banned";
+
+      let settings = Object.assign({
+        aiEnabled: true,
+        focusMode: false,
+        apiUrl: "http://127.0.0.1:31415/v1/chat/completions",
+        apiKey: ""
+      }, JSON.parse(localStorage.getItem(LS_SETTINGS) || "{}"));
+
+      let currentBook = BOOKS[0];
+      let currentChapter = 1;
+      let currentVerses = [];
+      let activeVerse = null;
+      let chatHistory = [];
+
+      const bookSelect = document.getElementById("bookSelect");
+      const chapterSelect = document.getElementById("chapterSelect");
+      const searchInput = document.getElementById("searchInput");
+      const passageTitle = document.getElementById("passageTitle");
+      const versesList = document.getElementById("versesList");
+      const readerView = document.getElementById("readerView");
+      const versePageView = document.getElementById("versePageView");
+      const recentContainer = document.getElementById("recentContainer");
+      const recentBar = document.getElementById("recentBar");
+      const vpTitle = document.getElementById("vpTitle");
+      const vpText = document.getElementById("vpText");
+      const vpArtBox = document.getElementById("vpArtBox");
+      const aiSection = document.getElementById("aiSection");
+      const aiSummaryText = document.getElementById("aiSummaryText");
+      const chatLog = document.getElementById("chatLog");
+      const ascensionModal = document.getElementById("ascensionModal");
+      const adminModal = document.getElementById("adminModal");
+      const settingsModal = document.getElementById("settingsModal");
+      const portalView = document.getElementById("portalView");
+      const targetFrame = document.getElementById("targetFrame");
+      const targetSelect = document.getElementById("targetSelect");
+      const dockWarningBtn = document.getElementById("dockWarningBtn");
+
+      function updateStreak() {
+        const today = new Date().toISOString().slice(0, 10);
+        let data = JSON.parse(localStorage.getItem(LS_STREAK) || '{"count":1,"last":""}');
+        if (data.last !== today) {
+          const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+          data.count = (data.last === y) ? (data.count + 1) : 1;
+          data.last = today;
+          localStorage.setItem(LS_STREAK, JSON.stringify(data));
+        }
+        document.getElementById("streakBadge").textContent = "Streak: " + data.count + (data.count === 1 ? " day" : " days");
+      }
+      updateStreak();
+
+      function getAllTargets() {
+        const extra = JSON.parse(localStorage.getItem(LS_CUSTOM_SITES) || "[]");
+        return DEFAULT_TARGETS.concat(extra);
+      }
+
+      function populateTargets() {
+        targetSelect.innerHTML = "";
+        getAllTargets().forEach((t) => {
+          const o = document.createElement("option");
+          o.value = t.url;
+          o.textContent = t.label;
+          o.dataset.note = t.note || "";
+          targetSelect.appendChild(o);
+        });
+      }
+      populateTargets();
+
+      function syncWarningBtn() {
+        const opt = targetSelect.options[targetSelect.selectedIndex];
+        const note = opt ? (opt.dataset.note || "") : "";
+        if (note && note.toLowerCase().includes("warning")) {
+          dockWarningBtn.classList.remove("hidden");
+          dockWarningBtn.onclick = () => alert(note);
+        } else {
+          dockWarningBtn.classList.add("hidden");
+        }
+      }
+
+      function renderRecent() {
+        const list = JSON.parse(localStorage.getItem(LS_HISTORY) || "[]");
+        if (!list.length) { recentContainer.classList.add("hidden"); return; }
+        recentContainer.classList.remove("hidden");
+        recentBar.innerHTML = list.map((item) => '<button type="button" class="recent-chip" data-book="' + item.bookId + '" data-chap="' + item.chap + '">' + item.label + '</button>').join("");
+      }
+      recentBar.addEventListener("click", (e) => {
+        const btn = e.target.closest(".recent-chip");
+        if (!btn) return;
+        const b = BOOKS.find((x) => x.id === btn.dataset.book) || BOOKS[0];
+        loadChapter(b, Number(btn.dataset.chap) || 1);
+      });
+      renderRecent();
+
+      function pushRecent(book, chap) {
+        let list = JSON.parse(localStorage.getItem(LS_HISTORY) || "[]");
+        const label = book.name + " " + chap;
+        list = list.filter((x) => x.label !== label);
+        list.unshift({ bookId: book.id, chap, label });
+        localStorage.setItem(LS_HISTORY, JSON.stringify(list.slice(0, 6)));
+        renderRecent();
+      }
+
+      BOOKS.forEach((b) => {
+        const o = document.createElement("option");
+        o.value = b.id;
+        o.textContent = b.name;
+        bookSelect.appendChild(o);
+      });
+
+      function populateChapters(book, chap) {
+        chapterSelect.innerHTML = "";
+        for (let i = 1; i <= book.chapters; i++) {
+          const o = document.createElement("option");
+          o.value = i;
+          o.textContent = "Chapter " + i;
+          if (i === chap) o.selected = true;
+          chapterSelect.appendChild(o);
+        }
+      }
+
+      async function loadChapter(book, chap) {
+        currentBook = book;
+        currentChapter = chap;
+        bookSelect.value = book.id;
+        populateChapters(book, chap);
+        passageTitle.textContent = book.name + " " + chap;
+        versesList.textContent = "Loading scripture...";
+        pushRecent(book, chap);
+        try {
+          const res = await fetch("https://bible-api.com/" + encodeURIComponent(book.name + " " + chap));
+          const data = await res.json();
+          currentVerses = Array.isArray(data.verses) ? data.verses : [];
+        } catch {
+          currentVerses = [];
+        }
+        if (book.id === "luke" && chap === 24 && !currentVerses.some((v) => v.verse === 54)) {
+          currentVerses.push({ verse: 54, text: "And looking unto the cross, the light of the New Year shone upon them." });
+        }
+        renderVerses();
+      }
+
+      function renderVerses() {
+        const q = (searchInput.value || "").trim().toLowerCase();
+        const filtered = q ? currentVerses.filter((v) => v.text.toLowerCase().includes(q)) : currentVerses;
+        if (!filtered.length) { versesList.textContent = "No matching verses."; return; }
+        versesList.innerHTML = filtered.map((v) => '<div class="verse-row" data-v="' + v.verse + '"><span class="verse-num">' + v.verse + '</span>' + v.text + '</div>').join("");
+      }
+
+      versesList.addEventListener("click", (e) => {
+        const row = e.target.closest(".verse-row");
+        if (!row) return;
+        const vNum = Number(row.dataset.v);
+        const found = currentVerses.find((v) => v.verse === vNum);
+        if (found) openVersePage(currentBook, currentChapter, found);
+      });
+
+      function openVersePage(book, chap, verseObj) {
+        activeVerse = { book, chap, verse: verseObj.verse, text: verseObj.text };
+        chatHistory = [];
+        chatLog.innerHTML = "";
+        aiSection.classList.add("hidden");
+        readerView.classList.add("hidden");
+        versePageView.classList.remove("hidden");
+        vpTitle.textContent = book.name + " " + chap + ":" + verseObj.verse;
+        vpText.textContent = verseObj.text;
+        const isLuke2454 = book.id === "luke" && chap === 24 && verseObj.verse === 54;
+        if (isLuke2454) {
+          vpArtBox.innerHTML = '<svg viewBox="0 0 260 150" width="260" height="150"><rect width="260" height="150" rx="10" fill="#0f172a"/><circle cx="130" cy="40" r="32" fill="#facc15" opacity="0.2"/><g id="crossTrigger" style="cursor:pointer;"><rect x="122" y="20" width="16" height="110" rx="3" fill="#8b5a2b"/><rect x="86" y="48" width="88" height="15" rx="3" fill="#8b5a2b"/></g><text x="130" y="142" text-anchor="middle" fill="#a3b2d9" font-size="11">Click the cross</text></svg>';
+          const crossEl = document.getElementById("crossTrigger");
+          if (crossEl) {
+            crossEl.addEventListener("click", () => {
+              if (settings.focusMode) { alert("Focus Mode is enabled."); return; }
+              ascensionModal.classList.remove("hidden");
+            });
+          }
+        } else {
+          vpArtBox.innerHTML = '<svg viewBox="0 0 260 130" width="260" height="130"><rect width="260" height="130" rx="10" fill="#0f172a"/><path d="M0 95 Q130 55 260 95 L260 130 L0 130 Z" fill="#1e293b"/><circle cx="130" cy="46" r="22" fill="#facc15" opacity="0.75"/><text x="130" y="114" text-anchor="middle" fill="#e2e8f0" font-size="12">' + book.name + " " + chap + ":" + verseObj.verse + '</text></svg>';
+        }
+      }
+
+      document.getElementById("backToChapterBtn").addEventListener("click", () => {
+        versePageView.classList.add("hidden");
+        readerView.classList.remove("hidden");
+      });
+
+      async function callFreeLLM(messages) {
+        if (!settings.aiEnabled) return "AI is turned off in Settings.";
+        try {
+          const headers = { "Content-Type": "application/json" };
+          if (settings.apiKey) headers["Authorization"] = "Bearer " + settings.apiKey;
+          const res = await fetch(settings.apiUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ model: "auto", messages })
+          });
+          if (!res.ok) return "FreeLLMAPI returned HTTP " + res.status + ". Check your URL/key or VPN.";
+          const data = await res.json();
+          return (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "No response.";
+        } catch (err) {
+          return "Could not reach FreeLLMAPI at " + settings.apiUrl + " (" + err.message + ").";
+        }
+      }
+
+      document.getElementById("wantMoreBtn").addEventListener("click", async () => {
+        if (!activeVerse) return;
+        aiSection.classList.remove("hidden");
+        aiSummaryText.textContent = "Generating AI summary...";
+        const reply = await callFreeLLM([
+          { role: "system", content: "You are a concise, helpful Bible study assistant." },
+          { role: "user", content: "Briefly summarize the meaning of " + activeVerse.book.name + " " + activeVerse.chap + ":" + activeVerse.verse + ": " + activeVerse.text }
+        ]);
+        aiSummaryText.textContent = reply;
+      });
+
+      document.getElementById("chatForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = document.getElementById("chatInput");
+        const q = input.value.trim();
+        if (!q || !activeVerse) return;
+        input.value = "";
+        chatLog.innerHTML += '<div class="chat-msg chat-user">' + q + '</div>';
+        chatHistory.push({ role: "user", content: q });
+        const reply = await callFreeLLM([
+          { role: "system", content: "Answer questions about " + activeVerse.book.name + " " + activeVerse.chap + ":" + activeVerse.verse + "." },
+          ...chatHistory
+        ]);
+        chatHistory.push({ role: "assistant", content: reply });
+        chatLog.innerHTML += '<div class="chat-msg chat-ai">' + reply + '</div>';
+        chatLog.scrollTop = chatLog.scrollHeight;
+      });
+
+      document.getElementById("chooseUserBtn").addEventListener("click", () => {
+        const banned = JSON.parse(localStorage.getItem(LS_BANNED) || "[]");
+        if (banned.includes(CLIENT_IP)) { alert("You are banned from this portal."); return; }
+        ascensionModal.classList.add("hidden");
+        portalView.classList.remove("hidden");
+        targetFrame.src = targetSelect.value;
+        syncWarningBtn();
+      });
+
+      document.getElementById("chooseAdminBtn").addEventListener("click", () => {
+        ascensionModal.classList.add("hidden");
+        adminModal.classList.remove("hidden");
+      });
+
+      document.getElementById("closeAscensionBtn").addEventListener("click", () => ascensionModal.classList.add("hidden"));
+      document.getElementById("closeAdminBtn").addEventListener("click", () => adminModal.classList.add("hidden"));
+      document.getElementById("backBibleBtn").addEventListener("click", () => {
+        portalView.classList.add("hidden");
+        targetFrame.src = "";
+      });
+      document.getElementById("reloadFrameBtn").addEventListener("click", () => { targetFrame.src = targetSelect.value; });
+      targetSelect.addEventListener("change", () => { targetFrame.src = targetSelect.value; syncWarningBtn(); });
+
+      document.getElementById("adminLoginBtn").addEventListener("click", () => {
+        const pin = document.getElementById("adminPinInput").value.trim();
+        if (pin === "2027") {
+          document.getElementById("adminPinBox").classList.add("hidden");
+          document.getElementById("adminControls").classList.remove("hidden");
+          renderAdminLists();
+        } else {
+          document.getElementById("adminPinErr").textContent = "Wrong passcode.";
+        }
+      });
+
+      function renderAdminLists() {
+        const extra = JSON.parse(localStorage.getItem(LS_CUSTOM_SITES) || "[]");
+        document.getElementById("adminSiteList").innerHTML = extra.map((s, i) =>
+          '<div class="admin-list-item"><span>' + s.label + '</span><button type="button" data-rm-site="' + i + '">Remove</button></div>'
+        ).join("");
+        const banned = JSON.parse(localStorage.getItem(LS_BANNED) || "[]");
+        document.getElementById("adminBanList").innerHTML = banned.map((p, i) =>
+          '<div class="admin-list-item"><span>' + p + '</span><button type="button" data-rm-ban="' + i + '">Unban</button></div>'
+        ).join("");
+      }
+
+      document.getElementById("adminAddSiteBtn").addEventListener("click", () => {
+        const label = document.getElementById("adminSiteLabel").value.trim();
+        const url = document.getElementById("adminSiteUrl").value.trim();
+        if (!label || !url) return;
+        const extra = JSON.parse(localStorage.getItem(LS_CUSTOM_SITES) || "[]");
+        extra.push({ key: label.toLowerCase().replace(/[^a-z0-9]/g, ""), label, url, note: "" });
+        localStorage.setItem(LS_CUSTOM_SITES, JSON.stringify(extra));
+        document.getElementById("adminSiteLabel").value = "";
+        document.getElementById("adminSiteUrl").value = "";
+        populateTargets();
+        renderAdminLists();
+      });
+
+      document.getElementById("adminSiteList").addEventListener("click", (e) => {
+        const idx = e.target.dataset.rmSite;
+        if (idx === undefined) return;
+        const extra = JSON.parse(localStorage.getItem(LS_CUSTOM_SITES) || "[]");
+        extra.splice(Number(idx), 1);
+        localStorage.setItem(LS_CUSTOM_SITES, JSON.stringify(extra));
+        populateTargets();
+        renderAdminLists();
+      });
+
+      document.getElementById("adminBanBtn").addEventListener("click", () => {
+        const val = document.getElementById("adminPersonInput").value.trim();
+        if (!val) return;
+        const banned = JSON.parse(localStorage.getItem(LS_BANNED) || "[]");
+        if (!banned.includes(val)) banned.push(val);
+        localStorage.setItem(LS_BANNED, JSON.stringify(banned));
+        document.getElementById("adminPersonInput").value = "";
+        renderAdminLists();
+      });
+
+      document.getElementById("adminBanList").addEventListener("click", (e) => {
+        const idx = e.target.dataset.rmBan;
+        if (idx === undefined) return;
+        const banned = JSON.parse(localStorage.getItem(LS_BANNED) || "[]");
+        banned.splice(Number(idx), 1);
+        localStorage.setItem(LS_BANNED, JSON.stringify(banned));
+        renderAdminLists();
+      });
+
+      document.getElementById("openSettingsBtn").addEventListener("click", () => {
+        document.getElementById("setAiEnabled").checked = settings.aiEnabled;
+        document.getElementById("setFocusMode").checked = settings.focusMode;
+        document.getElementById("setApiUrl").value = settings.apiUrl;
+        document.getElementById("setApiKey").value = settings.apiKey;
+        document.getElementById("settingsStatus").textContent = "";
+        settingsModal.classList.remove("hidden");
+      });
+      document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+        settings.aiEnabled = document.getElementById("setAiEnabled").checked;
+        settings.focusMode = document.getElementById("setFocusMode").checked;
+        settings.apiUrl = document.getElementById("setApiUrl").value.trim() || "http://127.0.0.1:31415/v1/chat/completions";
+        settings.apiKey = document.getElementById("setApiKey").value.trim();
+        localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+        document.getElementById("settingsStatus").textContent = "Saved!";
+      });
+      document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+        localStorage.removeItem(LS_HISTORY);
+        renderRecent();
+        document.getElementById("settingsStatus").textContent = "History cleared.";
+      });
+      document.getElementById("closeSettingsBtn").addEventListener("click", () => settingsModal.classList.add("hidden"));
+
+      document.getElementById("votdRef").addEventListener("click", () => {
+        const jer = BOOKS.find((b) => b.id === "jeremiah");
+        if (jer) loadChapter(jer, 29);
+      });
+      bookSelect.addEventListener("change", () => loadChapter(BOOKS.find((b) => b.id === bookSelect.value) || BOOKS[0], 1));
+      chapterSelect.addEventListener("change", () => loadChapter(currentBook, Number(chapterSelect.value) || 1));
+      searchInput.addEventListener("input", renderVerses);
+      document.getElementById("prevChapBtn").addEventListener("click", () => {
+        if (currentChapter > 1) loadChapter(currentBook, currentChapter - 1);
+      });
+      document.getElementById("nextChapBtn").addEventListener("click", () => {
+        if (currentChapter < currentBook.chapters) loadChapter(currentBook, currentChapter + 1);
+      });
+
+      loadChapter(BOOKS[0], 1);
+    })();
+  </script>
+</body>
+</html>`;
 }
