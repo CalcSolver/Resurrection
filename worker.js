@@ -1,7 +1,7 @@
 const PROXY_PREFIX = "/go";
 const BLOCKED_HOSTS = ["2610moon.firebaseapp.com"];
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile";
+const GROQ_DEFAULT_MODEL = "openai/gpt-oss-20b";
 
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyArICB_5e6dYVaEXwoW-QRW308cGrbSxSk",
